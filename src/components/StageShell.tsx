@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AccusationModal } from "./AccusationModal";
+import { DeductionBoard, toggleHypothesisLink } from "./DeductionBoard";
 import { EvidenceLedger } from "./EvidenceLedger";
 import { InlinePuzzleCard } from "./InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "./PlayscriptHistoryDrawer";
@@ -10,7 +11,12 @@ import { StageViewport } from "./StageViewport";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
-import { createReplaySession, saveSession, type StoredSession } from "../lib/storage";
+import {
+  createReplaySession,
+  saveSession,
+  type HypothesisLink,
+  type StoredSession,
+} from "../lib/storage";
 import type { AccusationInput } from "../lib/stepfun-prompts";
 
 type PublicClue = PublicCaseView["clues"][number];
@@ -55,6 +61,10 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [action, setAction] = useState("");
   const [targetSuspectId, setTargetSuspectId] = useState<string | undefined>();
   const [selectedClueId, setSelectedClueId] = useState<string | undefined>();
+  const [hypothesisLinks, setHypothesisLinks] = useState<HypothesisLink[]>(
+    session.hypothesisLinks ?? [],
+  );
+  const [boardOpen, setBoardOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorRetryable, setErrorRetryable] = useState(false);
@@ -79,13 +89,34 @@ export function StageShell({ session }: { session: StoredSession }) {
     };
   }, []);
 
-  function persist(nextLedger: SessionLedger, nextCaseView = caseView) {
+  useEffect(() => {
+    setCaseView(session.caseView);
+    setLedger(session.ledger);
+    setHypothesisLinks(session.hypothesisLinks ?? []);
+    setSeenClueIds(session.ledger.unlockedClueIds);
+    setAction("");
+    setTargetSuspectId(undefined);
+    setSelectedClueId(undefined);
+    setBoardOpen(false);
+    setHistoryOpen(false);
+    setAccusationOpen(false);
+    setMobileLedgerOpen(false);
+    setFlash(null);
+    setError(null);
+  }, [session.sessionId, session.caseView, session.ledger, session.hypothesisLinks]);
+
+  function persist(
+    nextLedger: SessionLedger,
+    nextCaseView = caseView,
+    nextHypothesisLinks = hypothesisLinks,
+  ) {
     saveSession({
       version: 1,
       sessionId: session.sessionId,
       caseView: nextCaseView,
       ...(session.caseToken ? { caseToken: session.caseToken } : {}),
       ledger: nextLedger,
+      hypothesisLinks: nextHypothesisLinks,
       updatedAt: Date.now(),
     });
   }
@@ -182,6 +213,24 @@ export function StageShell({ session }: { session: StoredSession }) {
     actionInputRef.current?.focus();
   }
 
+  function handleToggleLink(suspectId: string, clueId: string) {
+    const nextLinks = toggleHypothesisLink(hypothesisLinks, suspectId, clueId);
+    setHypothesisLinks(nextLinks);
+    persist(ledger, caseView, nextLinks);
+    ensureAudio()?.playClueSlip();
+  }
+
+  function handleConfront(suspectId: string, clueId: string) {
+    const suspect = caseView.suspects.find((candidate) => candidate.id === suspectId);
+    const clue = caseView.clues.find((candidate) => candidate.id === clueId);
+    if (!suspect || !clue) return;
+    setTargetSuspectId(suspectId);
+    setSelectedClueId(clueId);
+    setAction(`Confront ${suspect.name} with ${clue.title}.`);
+    setBoardOpen(false);
+    window.setTimeout(() => actionInputRef.current?.focus(), 0);
+  }
+
   async function solvePuzzle(attempt: string): Promise<{ solved: boolean; message: string }> {
     const response = await fetch("/api/puzzle/solve", {
       method: "POST",
@@ -262,6 +311,13 @@ export function StageShell({ session }: { session: StoredSession }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBoardOpen(true)}
+              className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+            >
+              Board
+            </button>
             <button
               type="button"
               onClick={() => setHistoryOpen(true)}
@@ -454,6 +510,16 @@ export function StageShell({ session }: { session: StoredSession }) {
           </div>
         </div>
       )}
+
+      <DeductionBoard
+        open={boardOpen}
+        caseView={caseView}
+        ledger={ledger}
+        hypothesisLinks={hypothesisLinks}
+        onToggleLink={handleToggleLink}
+        onConfront={handleConfront}
+        onClose={() => setBoardOpen(false)}
+      />
 
       <PlayscriptHistoryDrawer
         open={historyOpen}

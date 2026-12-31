@@ -17,12 +17,21 @@ export interface SessionStorage {
   readonly length: number;
 }
 
+export const HypothesisLinkSchema = z.object({
+  suspectId: z.string().trim().min(1).max(120),
+  clueId: z.string().trim().min(1).max(120),
+  note: z.string().trim().max(240).optional(),
+});
+
+export type HypothesisLink = z.infer<typeof HypothesisLinkSchema>;
+
 const StoredSessionSchema = z.object({
   version: z.literal(SESSION_VERSION),
   sessionId: z.string().min(1),
   caseView: PublicCaseViewSchema,
   caseToken: z.string().min(1).optional(),
   ledger: SessionLedgerSchema,
+  hypothesisLinks: z.array(HypothesisLinkSchema).max(42).default([]),
   updatedAt: z.number().finite(),
 });
 
@@ -31,6 +40,25 @@ type StoredSessionInferred = z.infer<typeof StoredSessionSchema>;
 export type StoredSession = Omit<StoredSessionInferred, "ledger"> & {
   ledger: SessionLedger;
 };
+
+function sanitizeHypothesisLinks(
+  links: HypothesisLink[],
+  caseView: PublicCaseView,
+  ledger: SessionLedger,
+): HypothesisLink[] {
+  const suspectIds = new Set(caseView.suspects.map((suspect) => suspect.id));
+  const clueIds = new Set(
+    ledger.unlockedClueIds.filter((clueId) => caseView.clues.some((clue) => clue.id === clueId)),
+  );
+  const seen = new Set<string>();
+
+  return links.filter((link) => {
+    const key = `${link.suspectId}:${link.clueId}`;
+    if (!suspectIds.has(link.suspectId) || !clueIds.has(link.clueId) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 function defaultStorage(): SessionStorage | undefined {
   try {
@@ -84,6 +112,7 @@ export function createStoredSession(caseView: PublicCaseView, caseToken?: string
     caseView,
     ...(caseToken ? { caseToken } : {}),
     ledger: createInitialLedgerFromPublicCase(caseView, sessionId, caseToken),
+    hypothesisLinks: [],
     updatedAt: Date.now(),
   };
 }
@@ -100,7 +129,15 @@ export function saveSession(session: StoredSession, storage?: SessionStorage): b
   const target = resolveStorage(storage);
   if (!target) return false;
   try {
-    target.setItem(sessionKey(session.sessionId), JSON.stringify({ ...session, updatedAt: Date.now() }));
+    const hypothesisLinks = sanitizeHypothesisLinks(
+      session.hypothesisLinks ?? [],
+      session.caseView,
+      session.ledger,
+    );
+    target.setItem(
+      sessionKey(session.sessionId),
+      JSON.stringify({ ...session, hypothesisLinks, updatedAt: Date.now() }),
+    );
     return true;
   } catch {
     return false;
@@ -120,7 +157,10 @@ export function loadSession(sessionId: string, storage?: SessionStorage): Stored
       target.removeItem(key);
       return null;
     }
-    return parsed as StoredSession;
+    return {
+      ...parsed,
+      hypothesisLinks: sanitizeHypothesisLinks(parsed.hypothesisLinks, parsed.caseView, parsed.ledger),
+    } as StoredSession;
   } catch {
     target.removeItem(key);
     return null;

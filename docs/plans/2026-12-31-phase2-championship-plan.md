@@ -69,11 +69,11 @@
     - Dashed amber string (`#E5A93B`) for player-pinned **hypothesis links** (click Suspect → click Clue to connect/disconnect);
     - Inline **"Confront on stage"** button on any selected hypothesis link.
 
-- [ ] **Step 1: Write failing tests in `tests/deduction-board.test.tsx`**
+- [x] **Step 1: Write failing tests in `tests/deduction-board.test.tsx`**
   - Verify verified contradictions render crimson links, toggling a hypothesis adds/removes an amber link, `onConfront(suspectId, clueId)` fires with exact IDs, and Review Focus #5 (replaying or switching sessions clears hypothesis links).
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Extend `storage.ts` (backward-compatible `hypothesisLinks`) and implement `DeductionBoard.tsx` + `StageShell.tsx` integration**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Extend `storage.ts` (backward-compatible `hypothesisLinks`) and implement `DeductionBoard.tsx` + `StageShell.tsx` integration**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add interactive red-string deduction pinboard with stage confrontation"`
 
 ---
