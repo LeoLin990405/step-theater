@@ -30,3 +30,7 @@ export const AccusationRequestSchema = z.object({
   clueIds: z.array(idSchema).max(20),
   motive: z.string().trim().min(1).max(500),
 });
+
+export const ForgeRequestSchema = z.object({
+  premise: z.string().trim().min(10).max(240),
+});

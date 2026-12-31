@@ -217,14 +217,14 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
 - Consumes: `src/lib/schema.ts`, `src/lib/sealed-token.ts`, `src/lib/stepfun-client.ts`, `src/lib/mock-director.ts`.
 - Produces: `POST /api/forge` returning `{ ok: true, caseView, caseToken }` after validating referential integrity (exactly 3 suspects, culprit in suspects, >= 2 initial clues, puzzle unlocks an existing locked clue, contradictions reference valid suspect & clue IDs).
 
-- [ ] **Step 1: Write failing tests in `tests/forge.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/forge.test.ts`**
   - Cover Review Focus #5 (rejects <10-char or >240-char premise with 400).
   - Test `validateBlueprintIntegrity` catches dangling `culpritId`, missing `unlocksClueId`, or zero initial clues.
   - Test `POST /api/forge` in mock mode produces a valid `caseToken` that can immediately drive `/api/director/turn` and `/api/director/accuse` with zero secret leakage.
-- [ ] **Step 2: Run `pnpm test` to verify tests fail**
-- [ ] **Step 3: Implement `src/lib/validate-blueprint.ts` and `src/app/api/forge/route.ts`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build`**
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run `pnpm test` to verify tests fail**
+- [x] **Step 3: Implement `src/lib/validate-blueprint.ts` and `src/app/api/forge/route.ts`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build`**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add 1-sentence Episode Forge API with blueprint integrity validator"`
 
 ---
