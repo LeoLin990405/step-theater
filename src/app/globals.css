@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --stage-ink: #12151C;
+  --stage-surface: #1A1F29;
+  --stage-line: #2B3242;
+  --dossier-paper: #EAE4D7;
+  --dossier-ink: #1B1E24;
+  --amber-spot: #E5A93B;
+  --crimson-seal: #C94038;
+  --stage-chalk: #E6E2D8;
+  --muted-chalk: #9BA3B0;
+}
+
+@theme inline {
+  --color-stage-ink: var(--stage-ink);
+  --color-stage-surface: var(--stage-surface);
+  --color-stage-line: var(--stage-line);
+  --color-dossier-paper: var(--dossier-paper);
+  --color-dossier-ink: var(--dossier-ink);
+  --color-amber-spot: var(--amber-spot);
+  --color-crimson-seal: var(--crimson-seal);
+  --color-stage-chalk: var(--stage-chalk);
+  --color-muted-chalk: var(--muted-chalk);
+  --font-serif: var(--font-fraunces);
+  --font-sans: var(--font-ibm-plex-sans);
+  --font-mono: var(--font-ibm-plex-mono);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--stage-ink);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: var(--stage-ink);
+  color: var(--stage-chalk);
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--amber-spot);
+  color: var(--stage-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

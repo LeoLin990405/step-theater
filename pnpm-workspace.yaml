@@ -1,0 +1,4 @@
+minimumReleaseAgeExclude:
+  - lucide-react@1.98.0
+onlyBuiltDependencies:
+  - esbuild

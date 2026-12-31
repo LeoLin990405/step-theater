@@ -40,19 +40,19 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
 **Interfaces:**
 - Produces: Working Next.js 16 + Tailwind v4 + Vitest + TypeScript strict workspace with `Fraunces`, `IBM Plex Sans`, and `IBM Plex Mono` fonts and all CSS custom properties from `docs/DESIGN.md`.
 
-- [ ] **Step 1: Initialize Next.js 16 + TypeScript + Tailwind v4 + Zod v4 + Vitest dependencies**
+- [x] **Step 1: Initialize Next.js 16 + TypeScript + Tailwind v4 + Zod v4 + Vitest dependencies**
   - Create `package.json` with scripts: `dev`, `build`, `start`, `typecheck` (`tsc --noEmit`), `test` (`vitest run`), `bench:step5` (`tsx scripts/bench-step5.ts`).
   - Dependencies: `next`, `react`, `react-dom`, `zod`, `lucide-react`.
   - DevDependencies: `typescript`, `@types/node`, `@types/react`, `@types/react-dom`, `tailwindcss`, `@tailwindcss/postcss`, `vitest`, `tsx`.
   - Run `pnpm install`.
-- [ ] **Step 2: Configure `tsconfig.json` (`strict: true`, `@/*` -> `./src/*`), `next.config.ts`, `vitest.config.ts`, `postcss.config.mjs`, and `.env.example`**
-- [ ] **Step 3: Implement `src/app/layout.tsx` and `src/app/globals.css` with exact `docs/DESIGN.md` tokens & Google Fonts**
+- [x] **Step 2: Configure `tsconfig.json` (`strict: true`, `@/*` -> `./src/*`), `next.config.ts`, `vitest.config.ts`, `postcss.config.mjs`, and `.env.example`**
+- [x] **Step 3: Implement `src/app/layout.tsx` and `src/app/globals.css` with exact `docs/DESIGN.md` tokens & Google Fonts**
   - Load `Fraunces`, `IBM_Plex_Sans`, `IBM_Plex_Mono` via `next/font/google`.
   - Define `--stage-ink`, `--stage-surface`, `--stage-line`, `--dossier-paper`, `--dossier-ink`, `--amber-spot`, `--crimson-seal`, `--stage-chalk`, `--muted-chalk` and `prefers-reduced-motion` safeguards.
-- [ ] **Step 4: Write `tests/smoke.test.ts` verifying environment config helper defaults and run verification**
+- [x] **Step 4: Write `tests/smoke.test.ts` verifying environment config helper defaults and run verification**
   - Run: `pnpm typecheck && pnpm test && pnpm build`
   - Expected: All pass with 0 errors.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "chore: scaffold Next.js 16, Tailwind v4, Vitest, and design tokens"`
 
 ---
