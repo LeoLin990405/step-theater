@@ -47,12 +47,13 @@ describe("Task 5 Marquee components", () => {
     expect(storage.getItem(sessionKey(session.sessionId))).toBeNull();
   });
 
-  it("renders four distinct bespoke SVG playbill treatments with uncropped wide framing", () => {
+  it("renders four distinct bespoke SVG playbill treatments with full-bleed wide framing", () => {
+    const subtitle = "Vienna · 4-Minute Blackout";
     const maritime = renderToStaticMarkup(
       <PlaybillPoster theme="maritime_noir" title="The Last Signal on Deck 4" />,
     );
     const gallery = renderToStaticMarkup(
-      <PlaybillPoster theme="gallery_noir" title="The Velvet Auction" />,
+      <PlaybillPoster theme="gallery_noir" title="The Velvet Auction" subtitle={subtitle} />,
     );
     const custom = renderToStaticMarkup(
       <PlaybillPoster theme="custom_noir" title="A Custom Commission" />,
@@ -64,16 +65,19 @@ describe("Task 5 Marquee components", () => {
     expect(maritime).toContain('data-poster-theme="maritime_noir"');
     expect(maritime).toContain("radar");
     expect(maritime).toContain("aspect-[16/10]");
-    expect(maritime).toContain("max-h-[220px]");
+    expect(maritime).not.toContain("max-h-[220px]");
     expect(gallery).toContain('data-poster-theme="gallery_noir"');
     expect(gallery).toContain("frame");
+    expect(gallery).not.toContain(subtitle);
+    expect(gallery).not.toContain("Vienna · 21:08–21:12");
     expect(custom).toContain('data-poster-theme="custom_noir"');
     expect(custom).toContain("dossier");
     expect(train).toContain('data-poster-theme="train_noir"');
     expect(train).toContain("train");
     for (const markup of [maritime, gallery, custom, train]) {
       expect(markup).toContain('viewBox="0 0 600 375"');
-      expect(markup).toContain('preserveAspectRatio="xMidYMid meet"');
+      expect(markup).toContain('preserveAspectRatio="xMidYMid slice"');
+      expect(markup).toContain("block h-full w-full");
     }
     expect(new Set([maritime, gallery, custom, train]).size).toBe(4);
   });

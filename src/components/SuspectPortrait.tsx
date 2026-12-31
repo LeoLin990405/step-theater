@@ -10,26 +10,106 @@ interface SuspectPortraitProps {
   size?: "sm" | "md";
 }
 
+const PORTRAITS = [
+  {
+    accessory: "peacoat-cap",
+    head: "M82 116C82 84 96 62 120 62C144 62 158 84 158 116V154C158 188 142 214 120 214C98 214 82 188 82 154Z",
+    body: "M12 300C20 252 54 224 92 212H148C186 224 220 252 228 300Z",
+  },
+  {
+    accessory: "spectacles-high-collar",
+    head: "M88 110C88 80 101 58 120 58C139 58 152 80 152 110V156C152 188 139 216 120 216C101 216 88 188 88 156Z",
+    body: "M30 300C38 254 70 228 98 216H142C170 228 202 254 210 300Z",
+  },
+  {
+    accessory: "trench-fedora",
+    head: "M80 118C80 86 96 64 120 64C144 64 160 86 160 118V152C160 186 144 212 120 212C96 212 80 186 80 152Z",
+    body: "M8 300C18 248 52 222 90 210H150C188 222 222 248 232 300Z",
+  },
+  {
+    accessory: "silk-scarf-brooch",
+    head: "M86 112C86 80 100 60 120 60C140 60 154 80 154 112V156C154 190 140 218 120 218C100 218 86 190 86 156Z",
+    body: "M20 300C28 252 62 226 96 214H144C178 226 212 252 220 300Z",
+  },
+  {
+    accessory: "overcoat-pocket-square",
+    head: "M84 114C84 82 98 58 120 58C142 58 156 82 156 114V154C156 190 142 216 120 216C98 216 84 190 84 154Z",
+    body: "M10 300C20 246 56 220 94 208H146C184 220 220 246 230 300Z",
+  },
+] as const;
+
 function hashSeed(seed: string): number {
   let hash = 2166136261;
   for (let index = 0; index < seed.length; index += 1) {
     hash ^= seed.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
-  return hash >>> 0;
+  return (hash ^ (hash >>> 13)) >>> 0;
 }
 
-const FACE_PATHS = [
-  "M78 112C78 78 94 54 120 54C146 54 162 78 162 112V158C162 194 144 220 120 220C96 220 78 194 78 158Z",
-  "M82 108C82 76 98 52 120 52C142 52 158 76 158 108V160C158 190 142 218 120 218C98 218 82 190 82 160Z",
-  "M76 116C76 82 94 58 120 58C146 58 164 82 164 116V154C164 192 144 222 120 222C96 222 76 192 76 154Z",
-];
+function Accessory({ variant, accent }: { variant: number; accent: string }) {
+  if (variant === 0) {
+    return (
+      <g>
+        <path d="M78 88L86 58Q120 42 154 58L162 88Z" fill="#11151D" stroke={accent} strokeOpacity=".42" strokeWidth="2" />
+        <path d="M68 88Q120 78 172 88L166 98H74Z" fill="#090C12" stroke={accent} strokeOpacity=".55" strokeWidth="2" />
+        <path d="M92 212L120 244L148 212L136 204H104Z" fill="#171C26" stroke={accent} strokeOpacity=".32" strokeWidth="2" />
+        <path d="M120 244V300" stroke="#EAE4D7" strokeOpacity=".12" strokeWidth="2" />
+        <circle cx="132" cy="252" r="3" fill={accent} fillOpacity=".72" />
+        <circle cx="132" cy="272" r="3" fill={accent} fillOpacity=".72" />
+      </g>
+    );
+  }
 
-const HAIR_PATHS = [
-  "M74 116C66 72 88 38 120 38C152 38 174 72 166 116L150 88C132 96 108 96 90 88Z",
-  "M72 122C64 82 82 42 120 42C158 42 176 82 168 122L154 92C140 104 124 108 108 102L90 92Z",
-  "M78 110C70 70 92 44 120 44C148 44 170 70 162 110L148 82L132 94L114 82L96 94Z",
-];
+  if (variant === 1) {
+    return (
+      <g>
+        <path d="M94 202L104 232H136L146 202L134 194H106Z" fill="#171C26" stroke={accent} strokeOpacity=".38" strokeWidth="2" />
+        <path d="M98 232L120 254L142 232" fill="none" stroke="#EAE4D7" strokeOpacity=".16" strokeWidth="2" />
+        <g fill="none" stroke={accent} strokeOpacity=".76" strokeWidth="2.4">
+          <rect x="91" y="120" width="24" height="18" rx="7" />
+          <rect x="125" y="120" width="24" height="18" rx="7" />
+          <path d="M115 127Q120 123 125 127M91 124L82 120M149 124L158 120" />
+        </g>
+      </g>
+    );
+  }
+
+  if (variant === 2) {
+    return (
+      <g>
+        <path d="M80 86L90 54Q120 42 150 54L160 86Z" fill="#11151D" stroke={accent} strokeOpacity=".42" strokeWidth="2" />
+        <path d="M62 88Q120 76 178 88L170 98H70Z" fill="#090C12" stroke={accent} strokeOpacity=".56" strokeWidth="2" />
+        <path d="M92 210L120 238L148 210L160 300H80Z" fill="#151A23" stroke={accent} strokeOpacity=".28" strokeWidth="2" />
+        <path d="M92 210L74 252L104 244L120 238L136 244L166 252L148 210" fill="#1D232E" stroke="#EAE4D7" strokeOpacity=".12" strokeWidth="2" />
+        <path d="M78 268H162" stroke={accent} strokeOpacity=".45" strokeWidth="3" />
+        <rect x="112" y="262" width="16" height="12" fill="#090C12" stroke={accent} strokeOpacity=".55" strokeWidth="2" />
+      </g>
+    );
+  }
+
+  if (variant === 3) {
+    return (
+      <g>
+        <path d="M94 204Q120 222 146 204L156 224Q120 250 84 224Z" fill="#5A2528" stroke={accent} strokeOpacity=".52" strokeWidth="2" />
+        <path d="M128 232L150 280L134 274L120 300L112 238Z" fill="#6E2C2E" stroke={accent} strokeOpacity=".38" strokeWidth="2" />
+        <circle cx="120" cy="220" r="10" fill={accent} fillOpacity=".82" />
+        <circle cx="120" cy="220" r="4" fill="#12151C" />
+        <path d="M113 220H127M120 213V227" stroke="#12151C" strokeWidth="1.5" />
+      </g>
+    );
+  }
+
+  return (
+    <g>
+      <path d="M92 208L120 238L148 208L162 300H78Z" fill="#151A23" stroke={accent} strokeOpacity=".3" strokeWidth="2" />
+      <path d="M92 208L70 250L104 242L120 238L136 242L170 250L148 208" fill="#1D232E" stroke="#EAE4D7" strokeOpacity=".13" strokeWidth="2" />
+      <path d="M142 258H174V274H142Z" fill="#0C0F15" stroke={accent} strokeOpacity=".4" strokeWidth="2" />
+      <path d="M146 258L151 246L158 258L165 244L170 258Z" fill="#EAE4D7" fillOpacity=".78" />
+      <path d="M120 238V300" stroke="#EAE4D7" strokeOpacity=".1" strokeWidth="2" />
+    </g>
+  );
+}
 
 export function SuspectPortrait({
   seed,
@@ -40,19 +120,20 @@ export function SuspectPortrait({
 }: SuspectPortraitProps) {
   const rawId = useId();
   const id = rawId.replace(/:/g, "");
-  const hash = hashSeed(seed);
-  const variant = hash % FACE_PATHS.length;
+  const variant = hashSeed(seed) % PORTRAITS.length;
+  const portrait = PORTRAITS[variant]!;
   const value = Math.max(0, Math.min(100, Math.round(composure)));
   const tier = value >= 60 ? "steady" : value >= 30 ? "strained" : "cornered";
-  const shadowOpacity = tier === "steady" ? 0.16 : tier === "strained" ? 0.34 : 0.52;
   const accent = tier === "cornered" ? "var(--crimson-seal)" : "var(--amber-spot)";
-  const browTilt = tier === "steady" ? 0 : tier === "strained" ? 5 : 9;
-  const mouthPath =
+  const lightX = tier === "steady" ? 24 : tier === "strained" ? 12 : 78;
+  const slatCount = tier === "steady" ? 5 : tier === "strained" ? 8 : 11;
+  const slatWidth = tier === "steady" ? 7 : tier === "strained" ? 11 : 15;
+  const subjectTransform =
     tier === "steady"
-      ? "M106 178Q120 184 134 178"
+      ? "translate(0 0)"
       : tier === "strained"
-        ? "M107 180Q120 176 133 180"
-        : "M108 177Q120 170 132 177Q120 194 108 177Z";
+        ? "translate(15 3) rotate(2 120 180)"
+        : "translate(-13 8) rotate(-4 120 180)";
 
   return (
     <div
@@ -61,6 +142,8 @@ export function SuspectPortrait({
       } ${active ? "border-amber-spot shadow-[0_0_0_1px_var(--amber-spot)]" : "border-stage-line"}`}
       data-portrait-seed={seed}
       data-portrait-variant={variant}
+      data-portrait-accessory={portrait.accessory}
+      data-render-style="editorial-silhouette"
       data-composure-tier={tier}
       data-active={active}
     >
@@ -74,56 +157,81 @@ export function SuspectPortrait({
         <title>{name}</title>
         <defs>
           <linearGradient id={`${id}-backdrop`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#1A1F29" />
-            <stop offset="1" stopColor="#12151C" />
+            <stop offset="0" stopColor="#27303E" />
+            <stop offset=".52" stopColor="#171C26" />
+            <stop offset="1" stopColor="#0B0E14" />
           </linearGradient>
-          <radialGradient id={`${id}-light`} cx="28%" cy="24%" r="78%">
-            <stop offset="0" stopColor={accent} stopOpacity=".42" />
+          <radialGradient id={`${id}-light`} cx={`${lightX}%`} cy="28%" r="72%">
+            <stop offset="0" stopColor={accent} stopOpacity={tier === "cornered" ? ".48" : ".4"} />
+            <stop offset=".48" stopColor={accent} stopOpacity=".12" />
             <stop offset="1" stopColor={accent} stopOpacity="0" />
           </radialGradient>
-          <pattern id={`${id}-hatch`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
-            <path d="M0 0V7" stroke="#12151C" strokeOpacity=".24" strokeWidth="1" />
-          </pattern>
+          <linearGradient id={`${id}-beam`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor={accent} stopOpacity=".2" />
+            <stop offset="1" stopColor={accent} stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={`${id}-silhouette`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#11151D" />
+            <stop offset=".58" stopColor="#090C12" />
+            <stop offset="1" stopColor="#05070B" />
+          </linearGradient>
           <pattern id={`${id}-grain`} width="9" height="9" patternUnits="userSpaceOnUse">
             <circle cx="2" cy="3" r=".55" fill="#EAE4D7" fillOpacity=".12" />
             <circle cx="7" cy="7" r=".4" fill="#EAE4D7" fillOpacity=".08" />
           </pattern>
-          <clipPath id={`${id}-face`}>
-            <path d={FACE_PATHS[variant]} />
+          <clipPath id={`${id}-rim`}>
+            <rect x={tier === "cornered" ? 146 : 0} y="0" width="94" height="300" />
           </clipPath>
         </defs>
 
         <rect width="240" height="300" fill={`url(#${id}-backdrop)`} />
         <rect width="240" height="300" fill={`url(#${id}-light)`} />
-        <path d="M0 246L240 190V300H0Z" fill="#12151C" opacity=".72" />
-        <path d="M18 0V300M222 0V300" stroke="#EAE4D7" strokeOpacity=".08" />
+        <path d="M-40 0H118L226 300H18Z" fill={`url(#${id}-beam)`} />
 
-        <path d="M28 300C34 246 64 220 92 210H148C176 220 206 246 212 300Z" fill="#1A1F29" stroke="#12151C" strokeWidth="5" />
-        <path d="M92 210L120 252L148 210L134 198H106Z" fill="#EAE4D7" stroke="#12151C" strokeWidth="4" />
-        <path d={variant === 1 ? "M100 204L120 234L140 204" : "M94 208L120 246L146 208"} fill="none" stroke="#12151C" strokeWidth="5" />
-        {variant === 2 && <path d="M104 214L120 228L136 214L146 208L132 238H108L94 208Z" fill="var(--crimson-seal)" opacity=".72" />}
-
-        <path d={FACE_PATHS[variant]} fill="#EAE4D7" stroke="#12151C" strokeWidth="5" />
-        <g clipPath={`url(#${id}-face)`}>
-          <path d="M120 58H178V222H120Z" fill="var(--crimson-seal)" opacity={shadowOpacity} />
-          <path d="M78 150L160 112V222H78Z" fill={`url(#${id}-hatch)`} opacity=".7" />
-          <path d="M92 132L108 126M88 146L106 140M86 160L104 154" stroke="#12151C" strokeOpacity=".28" strokeWidth="2" />
-        </g>
-        <path d={HAIR_PATHS[variant]} fill="#12151C" stroke="#12151C" strokeWidth="4" />
-        <path d="M88 92Q104 70 126 74M116 64Q136 66 150 84" fill="none" stroke="#EAE4D7" strokeOpacity=".16" strokeWidth="3" />
-
-        <path d={`M92 ${132 - browTilt}L108 ${132 + browTilt}`} stroke="#12151C" strokeWidth="5" strokeLinecap="round" />
-        <path d={`M132 ${132 + browTilt}L148 ${132 - browTilt}`} stroke="#12151C" strokeWidth="5" strokeLinecap="round" />
-        <path d="M98 142H108M132 142H142" stroke="#12151C" strokeWidth="4" strokeLinecap="round" />
-        <path d="M120 140L114 160L124 162" fill="none" stroke="#12151C" strokeWidth="3" strokeLinejoin="round" />
-        <path d={mouthPath} fill={tier === "cornered" ? "#12151C" : "none"} stroke="#12151C" strokeWidth="3" strokeLinecap="round" />
-        {tier !== "steady" && <path d="M158 126C168 138 166 150 158 154C150 150 148 138 158 126Z" fill="#9BA3B0" stroke="#12151C" strokeWidth="2" />}
-        {tier === "cornered" && (
-          <g stroke="#EAE4D7" strokeOpacity=".5" strokeWidth="2">
-            <path d="M66 120L58 112M64 136H54M174 120L182 112M176 136H186" />
+        {tier === "cornered" ? (
+          <g fill="none" stroke={accent} strokeWidth="2" strokeOpacity=".5">
+            <path d="M54 86A74 74 0 0 1 150 58" />
+            <path d="M171 105A74 74 0 0 1 187 172" />
+            <path d="M157 215A74 74 0 0 1 76 228" />
+            <path d="M42 194A74 74 0 0 1 31 126" />
           </g>
+        ) : (
+          <circle
+            cx={tier === "steady" ? 120 : 98}
+            cy="132"
+            r={tier === "steady" ? 82 : 70}
+            fill="none"
+            stroke={accent}
+            strokeOpacity={tier === "steady" ? ".18" : ".26"}
+            strokeWidth="2"
+          />
         )}
 
+        <g transform={`rotate(${tier === "strained" ? -31 : -24} 120 150)`} stroke="#05070B" strokeOpacity={tier === "steady" ? ".34" : ".58"}>
+          {Array.from({ length: slatCount }, (_, index) => (
+            <path
+              key={index}
+              d={`M-120 ${18 + index * 34}H360`}
+              strokeWidth={slatWidth}
+            />
+          ))}
+        </g>
+
+        <g transform={subjectTransform}>
+          <g fill="none" stroke={accent} strokeWidth="5" strokeOpacity=".72" transform="translate(4 -2)">
+            <path d={portrait.body} />
+            <path d={portrait.head} />
+          </g>
+          <path d={portrait.body} fill={`url(#${id}-silhouette)`} stroke="#05070B" strokeWidth="2" />
+          <path d={portrait.head} fill={`url(#${id}-silhouette)`} stroke="#05070B" strokeWidth="2" />
+          <g clipPath={`url(#${id}-rim)`} fill="none" stroke={accent} strokeWidth="2.4" strokeOpacity=".86">
+            <path d={portrait.body} />
+            <path d={portrait.head} />
+          </g>
+          <Accessory variant={variant} accent={accent} />
+        </g>
+
+        <path d="M0 274L240 244V300H0Z" fill="#05070B" opacity=".56" />
         <rect width="240" height="300" fill={`url(#${id}-grain)`} pointerEvents="none" />
         <path d="M12 12H228V288H12Z" fill="none" stroke="#EAE4D7" strokeOpacity=".12" />
       </svg>

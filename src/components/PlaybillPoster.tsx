@@ -10,21 +10,21 @@ interface PlaybillPosterProps {
   className?: string;
 }
 
-export function PlaybillPoster({ theme, title, subtitle, className = "" }: PlaybillPosterProps) {
+export function PlaybillPoster({ theme, title, className = "" }: PlaybillPosterProps) {
   const rawId = useId();
   const id = rawId.replace(/:/g, "");
 
   return (
     <div
-      className={`relative isolate aspect-[16/10] max-h-[220px] w-full overflow-hidden border border-stage-line bg-stage-surface ${className}`}
+      className={`relative isolate aspect-[16/10] w-full overflow-hidden border border-stage-line bg-stage-surface ${className}`}
       data-poster-theme={theme}
     >
       <svg
         viewBox="0 0 600 375"
-        preserveAspectRatio="xMidYMid meet"
+        preserveAspectRatio="xMidYMid slice"
         role="img"
         aria-label={`${title} playbill artwork`}
-        className="h-full w-full"
+        className="block h-full w-full"
       >
         <title>{title}</title>
         <defs>
@@ -96,12 +96,6 @@ export function PlaybillPoster({ theme, title, subtitle, className = "" }: Playb
             <path d="M258 232C278 198 294 186 300 186C306 186 322 198 342 232" fill="#12151C" stroke="#9BA3B0" strokeOpacity=".28" />
             <path d="M300 28V58" stroke="#E5A93B" strokeOpacity=".7" />
             <path d="M282 58H318L328 82H272Z" fill="#E5A93B" fillOpacity=".76" />
-            <text x="300" y="334" textAnchor="middle" fill="#E6E2D8" fontFamily="var(--font-serif)" fontSize="24">
-              Four minutes of darkness
-            </text>
-            <text x="300" y="357" textAnchor="middle" fill="#9BA3B0" fontFamily="var(--font-mono)" fontSize="12">
-              Vienna · 21:08–21:12
-            </text>
           </g>
         )}
 
@@ -158,11 +152,6 @@ export function PlaybillPoster({ theme, title, subtitle, className = "" }: Playb
         <rect width="600" height="375" fill={`url(#${id}-grain)`} pointerEvents="none" />
         <rect x="18" y="18" width="564" height="339" stroke="#EAE4D7" strokeOpacity=".14" fill="none" />
         <path d="M44 38H112M488 38H556" stroke="#E5A93B" strokeOpacity=".5" />
-        {subtitle && (
-          <text x="300" y="362" textAnchor="middle" fill="#E6E2D8" fontFamily="var(--font-sans)" fontSize="13">
-            {subtitle}
-          </text>
-        )}
       </svg>
     </div>
   );

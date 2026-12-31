@@ -160,10 +160,10 @@ describe("Task 6 stage components", () => {
 });
 
 describe("Task 9 noir stage polish", () => {
-  it("renders deterministic woodcut portraits that react to all composure tiers", () => {
-    const portrait = (composure: number) =>
+  it("renders deterministic editorial silhouettes that react through lighting and composition", () => {
+    const portrait = (composure: number, seed = "voss-anchor") =>
       renderToStaticMarkup(
-        <SuspectPortrait seed="voss-anchor" name="Henrik Voss" composure={composure} />,
+        <SuspectPortrait seed={seed} name="Henrik Voss" composure={composure} />,
       );
     const steady = portrait(82);
     const strained = portrait(42);
@@ -173,8 +173,19 @@ describe("Task 9 noir stage polish", () => {
     expect(strained).toContain('data-composure-tier="strained"');
     expect(cornered).toContain('data-composure-tier="cornered"');
     expect(steady).toContain('data-portrait-variant="');
+    expect(steady).toContain('data-portrait-accessory="');
+    expect(steady).toContain('data-render-style="editorial-silhouette"');
+    expect(steady).toContain('role="img"');
+    expect(steady).toContain('aria-label="Henrik Voss, composure 82%"');
     expect(portrait(82)).toBe(steady);
     expect(new Set([steady, strained, cornered]).size).toBe(3);
+
+    const accessories = Array.from({ length: 20 }, (_, index) =>
+      portrait(70, `portrait-${index}`).match(/data-portrait-accessory="([^"]+)"/)?.[1],
+    );
+    expect(new Set(accessories)).toEqual(
+      new Set(["peacoat-cap", "spectacles-high-collar", "trench-fedora", "silk-scarf-brooch", "overcoat-pocket-square"]),
+    );
   });
 
   it("renders clickable suspect cards with public alibi peeks and skippable dialogue cadence", () => {
