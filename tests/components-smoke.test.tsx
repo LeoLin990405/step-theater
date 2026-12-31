@@ -47,7 +47,7 @@ describe("Task 5 Marquee components", () => {
     expect(storage.getItem(sessionKey(session.sessionId))).toBeNull();
   });
 
-  it("renders three distinct bespoke SVG playbill treatments", () => {
+  it("renders four distinct bespoke SVG playbill treatments with uncropped wide framing", () => {
     const maritime = renderToStaticMarkup(
       <PlaybillPoster theme="maritime_noir" title="The Last Signal on Deck 4" />,
     );
@@ -56,6 +56,9 @@ describe("Task 5 Marquee components", () => {
     );
     const custom = renderToStaticMarkup(
       <PlaybillPoster theme="custom_noir" title="A Custom Commission" />,
+    );
+    const train = renderToStaticMarkup(
+      <PlaybillPoster theme="train_noir" title="Midnight on the Orient Sleeper" />,
     );
 
     expect(maritime).toContain('data-poster-theme="maritime_noir"');
@@ -66,7 +69,13 @@ describe("Task 5 Marquee components", () => {
     expect(gallery).toContain("frame");
     expect(custom).toContain('data-poster-theme="custom_noir"');
     expect(custom).toContain("dossier");
-    expect(new Set([maritime, gallery, custom]).size).toBe(3);
+    expect(train).toContain('data-poster-theme="train_noir"');
+    expect(train).toContain("train");
+    for (const markup of [maritime, gallery, custom, train]) {
+      expect(markup).toContain('viewBox="0 0 600 375"');
+      expect(markup).toContain('preserveAspectRatio="xMidYMid meet"');
+    }
+    expect(new Set([maritime, gallery, custom, train]).size).toBe(4);
   });
 
   it("renders the forge prompt, premise sparks, and engine badge shell", () => {

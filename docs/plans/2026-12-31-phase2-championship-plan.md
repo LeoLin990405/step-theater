@@ -43,11 +43,11 @@
   - `SuspectPortrait({ seed: string, name: string, composure: number, active?: boolean, size?: "sm" | "md" })`
   - `PlayscriptHistoryDrawer({ open: boolean, history: SessionLedger["history"], caseTitle: string, onClose: () => void })`
 
-- [ ] **Step 1: Write failing tests for forged theme normalization in `tests/forge.test.ts` and `SuspectPortrait` + `PlayscriptHistoryDrawer` rendering in `tests/stage-components.test.tsx`**
-- [ ] **Step 2: Run `pnpm test` to verify new tests fail**
-- [ ] **Step 3: Fix `VerdictPlaybill.tsx`, `PlaybillPoster.tsx`, `validate-blueprint.ts`, and `stepfun-prompts.ts`**
-- [ ] **Step 4: Implement `SuspectPortrait.tsx`, `PlayscriptHistoryDrawer.tsx`, and wire clickable suspect cards + skippable dialogue cadence into `StageViewport.tsx` & `StageShell.tsx`**
-- [ ] **Step 5: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests for forged theme normalization in `tests/forge.test.ts` and `SuspectPortrait` + `PlayscriptHistoryDrawer` rendering in `tests/stage-components.test.tsx`**
+- [x] **Step 2: Run `pnpm test` to verify new tests fail**
+- [x] **Step 3: Fix `VerdictPlaybill.tsx`, `PlaybillPoster.tsx`, `validate-blueprint.ts`, and `stepfun-prompts.ts`**
+- [x] **Step 4: Implement `SuspectPortrait.tsx`, `PlayscriptHistoryDrawer.tsx`, and wire clickable suspect cards + skippable dialogue cadence into `StageViewport.tsx` & `StageShell.tsx`**
+- [x] **Step 5: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add noir suspect portraits, playscript history drawer, and Wave 3 visual polish"`
 
 ---

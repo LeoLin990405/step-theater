@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import type { PublicCaseView, StageBeat } from "../lib/schema";
+import { SuspectPortrait } from "./SuspectPortrait";
 
 interface StageViewportProps {
   beat: StageBeat;
@@ -6,6 +10,8 @@ interface StageViewportProps {
   composure: Record<string, number>;
   contradictionFlash?: StageBeat["contradictionVerified"] | null;
   onDismissContradiction?: () => void;
+  targetSuspectId?: string;
+  onSelectSuspect?: (suspectId: string) => void;
 }
 
 const MOOD_CLASSES: Record<StageBeat["mood"], string> = {
@@ -22,8 +28,21 @@ export function StageViewport({
   composure,
   contradictionFlash,
   onDismissContradiction,
+  targetSuspectId,
+  onSelectSuspect,
 }: StageViewportProps) {
   const activeSuspect = suspects.find((suspect) => suspect.id === beat.speakerId);
+  const [dialogueRevealed, setDialogueRevealed] = useState(false);
+
+  useEffect(() => {
+    setDialogueRevealed(false);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setDialogueRevealed(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setDialogueRevealed(true), 1100);
+    return () => window.clearTimeout(timer);
+  }, [beat]);
 
   return (
     <section aria-label="Stage viewport" className="border border-stage-line bg-stage-surface">
@@ -110,10 +129,26 @@ export function StageViewport({
             {beat.stageDirection}
           </p>
           <div className="mt-6 border-l-2 border-amber-spot pl-4 sm:pl-6">
-            <p className="font-sans text-sm font-semibold tracking-wide text-amber-spot">
-              {beat.speakerName}
-            </p>
-            <p className="mt-2 max-w-[66ch] font-serif text-xl leading-[1.55] text-stage-chalk sm:text-2xl">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="font-sans text-sm font-semibold tracking-wide text-amber-spot">
+                {beat.speakerName}
+              </p>
+              {!dialogueRevealed && (
+                <button
+                  type="button"
+                  onClick={() => setDialogueRevealed(true)}
+                  className="border border-stage-line px-2 py-0.5 text-[11px] text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                >
+                  Skip reveal
+                </button>
+              )}
+            </div>
+            <p
+              data-dialogue-cadence={dialogueRevealed ? "complete" : "revealing"}
+              className={`mt-2 max-w-[66ch] font-serif text-xl leading-[1.55] text-stage-chalk sm:text-2xl ${
+                dialogueRevealed ? "" : "dialogue-cadence"
+              }`}
+            >
               “{beat.dialogue}”
             </p>
           </div>
@@ -123,18 +158,42 @@ export function StageViewport({
       <div className="grid grid-cols-3 divide-x divide-stage-line border-t border-stage-line bg-stage-ink">
         {suspects.map((suspect) => {
           const value = composure[suspect.id] ?? suspect.initialComposure;
+          const targeted = targetSuspectId === suspect.id;
           return (
-            <div key={suspect.id} className="min-w-0 px-3 py-3 sm:px-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-chalk">
-                <span className="truncate">{suspect.name}</span>
-                <span className="font-mono">{value}%</span>
-              </div>
-              <div className="mt-2 h-1 bg-stage-line">
-                <div
-                  className="h-full bg-amber-spot transition-[width] duration-500"
-                  style={{ width: `${value}%` }}
+            <div key={suspect.id} data-suspect-card={suspect.id} className="min-w-0 p-2 sm:p-3">
+              <button
+                type="button"
+                aria-pressed={targeted}
+                aria-label={`Address ${suspect.name}`}
+                onClick={() => onSelectSuspect?.(suspect.id)}
+                className={`block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                  targeted ? "bg-amber-spot/10" : ""
+                }`}
+              >
+                <SuspectPortrait
+                  seed={suspect.portraitSeed}
+                  name={suspect.name}
+                  composure={value}
+                  active={targeted}
+                  size="sm"
                 />
-              </div>
+                <span className="mt-2 flex items-center justify-between gap-1 text-[11px] text-muted-chalk sm:text-xs">
+                  <span className="truncate text-stage-chalk">{suspect.name}</span>
+                  <span className="font-mono">{value}%</span>
+                </span>
+                <span className="mt-2 block h-1 bg-stage-line">
+                  <span
+                    className="block h-full bg-amber-spot transition-[width] duration-500"
+                    style={{ width: `${value}%` }}
+                  />
+                </span>
+              </button>
+              <details className="group mt-2 text-[11px] text-muted-chalk">
+                <summary className="cursor-pointer list-none border-b border-stage-line pb-1 hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot">
+                  Public alibi
+                </summary>
+                <p className="mt-2 leading-relaxed text-stage-chalk/80">{suspect.publicAlibi}</p>
+              </details>
             </div>
           );
         })}

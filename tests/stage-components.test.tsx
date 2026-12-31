@@ -3,12 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 import { AccusationModal } from "../src/components/AccusationModal";
 import { EvidenceLedger } from "../src/components/EvidenceLedger";
 import { InlinePuzzleCard } from "../src/components/InlinePuzzleCard";
+import { PlayscriptHistoryDrawer } from "../src/components/PlayscriptHistoryDrawer";
+import { StageShell } from "../src/components/StageShell";
 import { StageViewport } from "../src/components/StageViewport";
+import { SuspectPortrait } from "../src/components/SuspectPortrait";
 import { VerdictPlaybill } from "../src/components/VerdictPlaybill";
 import { getFlagshipCase } from "../src/cases";
 import { runMockAccusation } from "../src/lib/mock-director";
-import { createInitialLedger, projectPublicCase } from "../src/lib/schema";
-import { createReplaySession } from "../src/lib/storage";
+import { createInitialLedger, projectPublicCase, type StageBeat } from "../src/lib/schema";
+import { createReplaySession, createStoredSession } from "../src/lib/storage";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 const blueprint = getFlagshipCase("last-signal-deck-4");
 const caseView = projectPublicCase(blueprint);
@@ -123,6 +130,10 @@ describe("Task 6 stage components", () => {
     expect(markup).toContain("Henrik Voss");
     expect(markup).toContain("The evidence supports your accusation");
     expect(markup).toContain("Return to playbill");
+    expect(markup).toContain('data-verdict-layout="balanced"');
+    expect(markup).toContain("Contradiction breakdown");
+    expect(markup).toContain("Uncovered");
+    expect(markup).toContain("Missed");
   });
 
   it("does not instantiate audio during server rendering", () => {
@@ -145,5 +156,86 @@ describe("Task 6 stage components", () => {
     expect(replay.ledger.unlockedClueIds).toEqual(["clue_burnt_relay", "clue_otdr_spike"]);
     expect(replay.ledger.turn).toBe(0);
     expect(replay.ledger.verifiedContradictionIds).toEqual([]);
+  });
+});
+
+describe("Task 9 noir stage polish", () => {
+  it("renders deterministic woodcut portraits that react to all composure tiers", () => {
+    const portrait = (composure: number) =>
+      renderToStaticMarkup(
+        <SuspectPortrait seed="voss-anchor" name="Henrik Voss" composure={composure} />,
+      );
+    const steady = portrait(82);
+    const strained = portrait(42);
+    const cornered = portrait(12);
+
+    expect(steady).toContain('data-composure-tier="steady"');
+    expect(strained).toContain('data-composure-tier="strained"');
+    expect(cornered).toContain('data-composure-tier="cornered"');
+    expect(steady).toContain('data-portrait-variant="');
+    expect(portrait(82)).toBe(steady);
+    expect(new Set([steady, strained, cornered]).size).toBe(3);
+  });
+
+  it("renders clickable suspect cards with public alibi peeks and skippable dialogue cadence", () => {
+    const onSelectSuspect = vi.fn();
+    const markup = renderToStaticMarkup(
+      <StageViewport
+        beat={caseView.openingScene}
+        suspects={caseView.suspects}
+        composure={ledger.suspectComposure}
+        targetSuspectId="suspect_voss"
+        onSelectSuspect={onSelectSuspect}
+      />,
+    );
+
+    expect(markup).toContain('data-suspect-card="suspect_voss"');
+    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain("Public alibi");
+    expect(markup).toContain("Voss says he remained in the engine room");
+    expect(markup).toContain("Skip reveal");
+    expect(markup).toContain("data-dialogue-cadence");
+  });
+
+  it("renders a printed playscript history with crimson contradiction beats", () => {
+    const contradictionBeat: StageBeat = {
+      ...caseView.openingScene,
+      speakerId: "suspect_voss",
+      speakerName: "Henrik Voss",
+      dialogue: "I never left the engine room after half past one.",
+      contradictionVerified: {
+        contradictionId: "c1_voss_lift",
+        suspectId: "suspect_voss",
+        clueId: "clue_burnt_relay",
+        explanation: "The relay slip places Voss on Deck 4 at 02:11.",
+      },
+    };
+    const markup = renderToStaticMarkup(
+      <PlayscriptHistoryDrawer
+        open
+        caseTitle={caseView.title}
+        history={[
+          { turn: 0, playerAction: "Opening scene", beat: caseView.openingScene },
+          { turn: 1, playerAction: "Present Burnt Lift Relay Slip", beat: contradictionBeat },
+        ]}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain('data-playscript-history="true"');
+    expect(markup).toContain("Playscript history");
+    expect(markup).toContain(caseView.title);
+    expect(markup).toContain("Turn 01");
+    expect(markup).toContain("Henrik Voss");
+    expect(markup).toContain('data-contradiction-beat="c1_voss_lift"');
+    expect(markup).toContain("The relay slip places Voss on Deck 4 at 02:11.");
+    expect(markup).not.toContain("secretTruth");
+  });
+
+  it("opens the playscript drawer from the stage header", () => {
+    const session = createStoredSession(caseView);
+    const markup = renderToStaticMarkup(<StageShell session={session} />);
+
+    expect(markup).toContain(">Script<");
   });
 });

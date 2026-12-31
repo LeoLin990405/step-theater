@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AccusationModal } from "./AccusationModal";
 import { EvidenceLedger } from "./EvidenceLedger";
 import { InlinePuzzleCard } from "./InlinePuzzleCard";
+import { PlayscriptHistoryDrawer } from "./PlayscriptHistoryDrawer";
 import { StageViewport } from "./StageViewport";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
@@ -59,6 +60,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [errorRetryable, setErrorRetryable] = useState(false);
   const [sfxEnabled, setSfxEnabled] = useState(false);
   const [accusationOpen, setAccusationOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [mobileLedgerOpen, setMobileLedgerOpen] = useState(false);
   const [flash, setFlash] = useState<StageBeat["contradictionVerified"] | null>(null);
   const [seenClueIds, setSeenClueIds] = useState<string[]>(session.ledger.unlockedClueIds);
@@ -259,7 +261,14 @@ export function StageShell({ session }: { session: StoredSession }) {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+            >
+              Script
+            </button>
             <button
               type="button"
               onClick={() => setAccusationOpen(true)}
@@ -289,6 +298,11 @@ export function StageShell({ session }: { session: StoredSession }) {
             composure={ledger.suspectComposure}
             contradictionFlash={flash}
             onDismissContradiction={dismissContradiction}
+            targetSuspectId={targetSuspectId}
+            onSelectSuspect={(suspectId) => {
+              setTargetSuspectId(suspectId);
+              actionInputRef.current?.focus();
+            }}
           />
 
           {currentBeat.puzzleTriggered && !ledger.puzzleSolved && (
@@ -440,6 +454,13 @@ export function StageShell({ session }: { session: StoredSession }) {
           </div>
         </div>
       )}
+
+      <PlayscriptHistoryDrawer
+        open={historyOpen}
+        history={ledger.history}
+        caseTitle={caseView.title}
+        onClose={() => setHistoryOpen(false)}
+      />
 
       <AccusationModal
         open={accusationOpen}

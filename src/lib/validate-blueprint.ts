@@ -11,7 +11,11 @@ export class BlueprintIntegrityError extends Error {
 }
 
 export function validateBlueprintIntegrity(input: unknown): CaseBlueprint {
-  const parsed = CaseBlueprintSchema.safeParse(input);
+  const normalizedInput =
+    typeof input === "object" && input !== null && !Array.isArray(input)
+      ? { ...input, theme: "custom_noir" }
+      : input;
+  const parsed = CaseBlueprintSchema.safeParse(normalizedInput);
   if (!parsed.success) {
     throw new BlueprintIntegrityError(
       parsed.error.issues.map((issue) => {

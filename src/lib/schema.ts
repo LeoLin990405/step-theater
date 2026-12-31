@@ -8,7 +8,12 @@ function optionalNullable<T extends z.ZodType>(schema: T) {
 }
 
 export const MoodSchema = z.enum(["storm", "velvet", "tension", "revelation", "verdict"]);
-export const CaseThemeSchema = z.enum(["maritime_noir", "gallery_noir", "custom_noir"]);
+export const CaseThemeSchema = z.enum([
+  "maritime_noir",
+  "gallery_noir",
+  "custom_noir",
+  "train_noir",
+]);
 
 export const ClueSchema = z.object({
   id: idSchema,

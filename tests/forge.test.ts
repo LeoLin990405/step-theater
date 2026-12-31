@@ -9,6 +9,7 @@ import {
   BlueprintIntegrityError,
   validateBlueprintIntegrity,
 } from "../src/lib/validate-blueprint";
+import { buildForgeMessages } from "../src/lib/stepfun-prompts";
 
 function post(handler: (request: Request) => Promise<Response>, body: unknown): Promise<Response> {
   return handler(
@@ -37,6 +38,23 @@ describe("Episode Forge", () => {
 
     expect(short.status).toBe(400);
     expect(long.status).toBe(400);
+  });
+
+  it("normalizes any forged theme to custom_noir before integrity validation", () => {
+    const blueprint = structuredClone(runMockForge("A stolen painting during a Vienna blackout."));
+
+    expect(validateBlueprintIntegrity({ ...blueprint, theme: "maritime_noir" }).theme).toBe(
+      "custom_noir",
+    );
+    expect(validateBlueprintIntegrity({ ...blueprint, theme: "orbital_noir" }).theme).toBe(
+      "custom_noir",
+    );
+  });
+
+  it("explicitly asks the forge director to emit the custom_noir theme", () => {
+    const messages = buildForgeMessages("A missing astronaut aboard an orbital greenhouse.");
+
+    expect(messages[0]?.content).toContain('"theme": "custom_noir"');
   });
 
   it("catches dangling culprits, puzzle rewards, and zero initial clues", () => {

@@ -68,6 +68,7 @@ export function buildForgeMessages(premise: string): ChatMessage[] {
       role: "system",
       content: `Compile a playable structured-state noir mystery from one premise. Return only raw JSON matching the requested schema.
 Requirements: exactly 3 distinct suspects, 5 to 7 clues, at least 2 clues with startsUnlocked true, exactly 2 key contradictions, one inline puzzle whose solution is derivable from an unlocked clue, and a culprit that exists in suspects.
+Set the top-level theme field exactly to "theme": "custom_noir" for every forged episode, regardless of the premise setting.
 Every suspectId, clueId, hintClueId, unlocksClueId, and contradiction ID must be internally consistent. The puzzle reward must be locked initially.
 Write rich atmospheric English prose. Do not use markdown fences.`,
     },
