@@ -10,7 +10,7 @@ import {
   projectPublicCase,
   type StageBeat,
 } from "../../../../lib/schema";
-import { callStep5Structured } from "../../../../lib/stepfun-client";
+import { callStep5Structured, type Step5Usage } from "../../../../lib/stepfun-client";
 import { buildTurnMessages } from "../../../../lib/stepfun-prompts";
 
 export const runtime = "nodejs";
@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     let engine: "mock" | "step5";
     let repaired = false;
     let latencyMs = 0;
+    let usage: Step5Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
 
     if (config.allowMock) {
       rawBeat = runMockTurn(blueprint, input.ledger, {
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
       engine = "step5";
       repaired = result.repaired;
       latencyMs = result.latencyMs;
+      usage = result.usage;
     }
 
     const guarded = applyContinuityGuard(
@@ -82,9 +84,11 @@ export async function POST(request: Request) {
       clues: projectPublicCase(blueprint, guarded.nextLedger.unlockedClueIds).clues,
       meta: {
         engine,
+        model: config.model,
         repaired,
         latencyMs,
         violations: guarded.violations,
+        usage,
       },
     });
   } catch (error) {

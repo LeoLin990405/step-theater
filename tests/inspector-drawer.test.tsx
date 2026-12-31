@@ -1,0 +1,155 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { DirectorInspectorDrawer } from "../src/components/DirectorInspectorDrawer";
+import { getFlagshipCase } from "../src/cases";
+import { runMockAccusation } from "../src/lib/mock-director";
+import {
+  createInitialLedger,
+  projectPublicCase,
+  type StageBeat,
+} from "../src/lib/schema";
+import type { TurnTelemetry } from "../src/lib/director-telemetry";
+
+const blueprint = getFlagshipCase("last-signal-deck-4");
+const caseView = projectPublicCase(blueprint);
+const ledger = createInitialLedger(blueprint, "session_inspector_test");
+const verdict = runMockAccusation(blueprint, ledger, {
+  suspectId: "suspect_voss",
+  clueIds: ["clue_burnt_relay"],
+  motive: "Hide the audit.",
+});
+
+const telemetry: TurnTelemetry[] = [
+  {
+    turn: 1,
+    engine: "step5",
+    model: "step-5",
+    repaired: true,
+    latencyMs: 100,
+    violations: ["speakerId: unknown suspect ghost"],
+    usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 },
+  },
+  {
+    turn: 2,
+    engine: "step5",
+    model: "step-5",
+    repaired: false,
+    latencyMs: 300,
+    violations: [],
+    usage: { promptTokens: 200, completionTokens: 30, totalTokens: 230 },
+  },
+  {
+    turn: 3,
+    engine: "step5",
+    model: "step-5",
+    repaired: false,
+    latencyMs: 200,
+    violations: [],
+    usage: { promptTokens: 300, completionTokens: 30, totalTokens: 330 },
+  },
+];
+
+describe("Task 13 Director Inspector", () => {
+  it("renders nothing while closed", () => {
+    expect(
+      renderToStaticMarkup(
+        <DirectorInspectorDrawer
+          open={false}
+          telemetry={telemetry}
+          currentBeat={caseView.openingScene}
+          verdict={undefined}
+          onClose={() => undefined}
+        />,
+      ),
+    ).toBe("");
+  });
+
+  it("renders cumulative telemetry metrics and the active live model", () => {
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={telemetry}
+        currentBeat={caseView.openingScene}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain('data-director-inspector="true"');
+    expect(markup).toContain("Live · Step 5");
+    expect(markup).toContain("step-5");
+    expect(markup).toContain("P50 latency");
+    expect(markup).toContain("200 ms");
+    expect(markup).toContain("First-pass schema rate");
+    expect(markup).toContain("66.7%");
+    expect(markup).toContain("Continuity Guard violations");
+    expect(markup).toContain("Prompt tokens");
+    expect(markup).toContain("600");
+    expect(markup).toContain("Completion tokens");
+    expect(markup).toContain("80");
+    expect(markup).toContain("Total tokens");
+    expect(markup).toContain("680");
+    expect(markup).toContain("&quot;mood&quot;: &quot;storm&quot;");
+  });
+
+  it("never renders hidden truth or a Director's Cut before a verdict exists", () => {
+    const contaminatedBeat = {
+      ...caseView.openingScene,
+      hiddenTruth: blueprint.hiddenTruth,
+      secretTruth: blueprint.suspects[0]!.secretTruth,
+      motive: blueprint.suspects[0]!.motive,
+      puzzle: { solution: blueprint.puzzle.solution },
+    } as unknown as StageBeat;
+
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={telemetry}
+        currentBeat={contaminatedBeat}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).not.toContain("Director&#x27;s Cut");
+    expect(markup).not.toContain("Director's Cut");
+    expect(markup).not.toContain("hiddenTruth");
+    expect(markup).not.toContain("secretTruth");
+    expect(markup).not.toContain("culpritId");
+    expect(markup).not.toContain(blueprint.hiddenTruth.realMotive);
+    expect(markup).not.toContain(blueprint.hiddenTruth.methodSummary);
+    expect(markup).not.toContain(blueprint.puzzle.solution);
+  });
+
+  it("reveals the Director's Cut only after a verdict exists", () => {
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={telemetry}
+        currentBeat={caseView.openingScene}
+        verdict={verdict}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Director&#x27;s Cut");
+    expect(markup).toContain('data-director-cut="true"');
+    expect(markup).toContain(verdict.hiddenTruth.culpritId);
+    expect(markup).toContain(verdict.hiddenTruth.methodSummary);
+  });
+
+  it("labels mock telemetry as Offline Demo", () => {
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={[{ ...telemetry[0]!, engine: "mock", model: "step-5" }]}
+        currentBeat={caseView.openingScene}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Offline Demo");
+    expect(markup).not.toContain("Live · Step 5");
+  });
+});

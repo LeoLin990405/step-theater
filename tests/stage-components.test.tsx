@@ -326,6 +326,7 @@ describe("Task 9 noir stage polish", () => {
     const markup = renderToStaticMarkup(<StageShell session={session} />);
 
     expect(markup).toContain(">Script<");
+    expect(markup).toContain(">Inspector<");
     expect(markup).not.toContain("Copy Episode Link");
   });
 

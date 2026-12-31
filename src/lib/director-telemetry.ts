@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+export const TokenUsageSchema = z.object({
+  promptTokens: z.number().int().min(0),
+  completionTokens: z.number().int().min(0),
+  totalTokens: z.number().int().min(0),
+});
+
+export const TurnTelemetrySchema = z.object({
+  turn: z.number().int().min(1).max(50),
+  engine: z.enum(["mock", "step5"]),
+  model: z.string().trim().min(1).max(120),
+  repaired: z.boolean(),
+  latencyMs: z.number().finite().min(0),
+  violations: z.array(z.string().max(500)).max(100),
+  usage: TokenUsageSchema,
+});
+
+export type TokenUsage = z.infer<typeof TokenUsageSchema>;
+export type TurnTelemetry = z.infer<typeof TurnTelemetrySchema>;
+
+export interface TelemetrySummary {
+  engine: TurnTelemetry["engine"] | undefined;
+  model: string | undefined;
+  p50LatencyMs: number;
+  firstPassSchemaRate: number;
+  totalViolations: number;
+  usage: TokenUsage;
+}
+
+function percentile(sortedValues: number[], percentileValue: number): number {
+  if (sortedValues.length === 0) return 0;
+  const index = Math.max(0, Math.ceil((percentileValue / 100) * sortedValues.length) - 1);
+  return sortedValues[index] ?? 0;
+}
+
+export function summarizeTelemetry(telemetry: readonly TurnTelemetry[]): TelemetrySummary {
+  const latest = telemetry.at(-1);
+  const latencies = telemetry.map((entry) => entry.latencyMs).sort((left, right) => left - right);
+  const firstPassTurns = telemetry.filter((entry) => !entry.repaired).length;
+
+  return {
+    engine: latest?.engine,
+    model: latest?.model,
+    p50LatencyMs: percentile(latencies, 50),
+    firstPassSchemaRate: telemetry.length > 0 ? (firstPassTurns / telemetry.length) * 100 : 0,
+    totalViolations: telemetry.reduce((total, entry) => total + entry.violations.length, 0),
+    usage: {
+      promptTokens: telemetry.reduce((total, entry) => total + entry.usage.promptTokens, 0),
+      completionTokens: telemetry.reduce((total, entry) => total + entry.usage.completionTokens, 0),
+      totalTokens: telemetry.reduce((total, entry) => total + entry.usage.totalTokens, 0),
+    },
+  };
+}

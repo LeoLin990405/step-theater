@@ -5,6 +5,7 @@ import { EngineBadge } from "../src/components/EngineBadge";
 import { EpisodeForgeBar } from "../src/components/EpisodeForgeBar";
 import { PlaybillPoster } from "../src/components/PlaybillPoster";
 import { getFlagshipCase } from "../src/cases";
+import type { TurnTelemetry } from "../src/lib/director-telemetry";
 import {
   createStoredSession,
   findResumableSession,
@@ -50,6 +51,34 @@ describe("Task 5 Marquee components", () => {
     storage.setItem(sessionKey(session.sessionId), "{broken-json");
     expect(loadSession(session.sessionId, storage)).toBeNull();
     expect(storage.getItem(sessionKey(session.sessionId))).toBeNull();
+  });
+
+  it("persists director telemetry and defaults legacy sessions safely", () => {
+    const storage = memoryStorage();
+    const caseView = projectPublicCase(getFlagshipCase("last-signal-deck-4"));
+    const session = createStoredSession(caseView);
+    const telemetry: TurnTelemetry[] = [
+      {
+        turn: 1,
+        engine: "mock",
+        model: "step-5",
+        repaired: false,
+        latencyMs: 0,
+        violations: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      },
+    ];
+    session.directorTelemetry = telemetry;
+
+    expect(saveSession(session, storage)).toBe(true);
+    expect(loadSession(session.sessionId, storage)?.directorTelemetry).toEqual(telemetry);
+
+    const { hypothesisLinks: _hypothesisLinks, directorTelemetry: _directorTelemetry, ...legacy } = session;
+    storage.setItem(sessionKey(session.sessionId), JSON.stringify(legacy));
+    expect(loadSession(session.sessionId, storage)).toMatchObject({
+      hypothesisLinks: [],
+      directorTelemetry: [],
+    });
   });
 
   it("renders four distinct bespoke SVG playbill treatments with full-bleed wide framing", () => {

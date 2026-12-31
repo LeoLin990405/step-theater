@@ -36,6 +36,7 @@ describe("Step Theater API routes", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("reports health, mock mode, and configured state without leaking credentials", async () => {
@@ -144,7 +145,12 @@ describe("Step Theater API routes", () => {
       ok: boolean;
       beat: { contradictionVerified?: { contradictionId: string } };
       nextLedger: { verifiedContradictionIds: string[] };
-      meta: { engine: string; violations: string[] };
+      meta: {
+        engine: string;
+        model: string;
+        violations: string[];
+        usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+      };
       clues: Array<{ id: string; title: string; summary: string; location: string }>;
     };
     const serialized = JSON.stringify(body);
@@ -152,6 +158,8 @@ describe("Step Theater API routes", () => {
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(body.meta.engine).toBe("mock");
+    expect(body.meta.model).toBe("step-5");
+    expect(body.meta.usage).toEqual({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
     expect(body.beat.contradictionVerified?.contradictionId).toBe("c1_voss_lift");
     expect(body.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
     expect(body.clues).toEqual(
@@ -169,6 +177,50 @@ describe("Step Theater API routes", () => {
     expect(serialized).not.toContain("secretTruth");
     expect(serialized).not.toContain("culpritId");
     expect(serialized).not.toContain("contradicts");
+  });
+
+  it("returns live Step 5 token usage without exposing credentials or truth", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(blueprint.openingScene) } }],
+          usage: { prompt_tokens: 321, completion_tokens: 54, total_tokens: 375 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await post(turn, {
+      caseId: blueprint.id,
+      ledger: baseLedger(),
+      action: "Continue the investigation",
+    });
+    const body = (await response.json()) as {
+      meta: {
+        engine: string;
+        model: string;
+        repaired: boolean;
+        usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+      };
+    };
+    const serialized = JSON.stringify(body);
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(body.meta).toMatchObject({
+      engine: "step5",
+      model: "step-5",
+      repaired: false,
+      usage: { promptTokens: 321, completionTokens: 54, totalTokens: 375 },
+    });
+    expect(serialized).not.toContain("test-key");
+    expect(serialized).not.toContain("hiddenTruth");
+    expect(serialized).not.toContain("secretTruth");
+    expect(serialized).not.toContain("culpritId");
   });
 
   it("verifies puzzle answers exactly and never leaks the solution", async () => {

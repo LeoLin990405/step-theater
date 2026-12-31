@@ -138,10 +138,10 @@
   - `DirectorInspectorDrawer({ open, telemetry, currentBeat, verdict, onClose })`
   - Shows: active engine (`Live · Step 5` / `Offline Demo`), model, cumulative P50 latency, first-pass schema rate, total Continuity Guard violations, current sanitized `StageBeat` JSON, and—ONLY after `verdict` exists—a **"Director's Cut"** tab revealing the authoritative `hiddenTruth`.
 
-- [ ] **Step 1: Write failing tests in `tests/inspector-drawer.test.tsx` verifying telemetry metrics render accurately and `hiddenTruth` is NEVER rendered while `verdict` is undefined (Review Focus #1)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Update `/api/director/turn` `meta.usage`, implement `DirectorInspectorDrawer.tsx`, and wire into `StageShell.tsx`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests in `tests/inspector-drawer.test.tsx` verifying telemetry metrics render accurately and `hiddenTruth` is NEVER rendered while `verdict` is undefined (Review Focus #1)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Update `/api/director/turn` `meta.usage`, implement `DirectorInspectorDrawer.tsx`, and wire into `StageShell.tsx`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add Step 5 director telemetry inspector drawer for live verification"`
 
 ---

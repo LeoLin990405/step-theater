@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useRouter } from "next/navigation";
 import { AccusationModal } from "./AccusationModal";
 import { DeductionBoard, toggleHypothesisLink } from "./DeductionBoard";
+import { DirectorInspectorDrawer } from "./DirectorInspectorDrawer";
 import { EvidenceLedger } from "./EvidenceLedger";
 import { InlinePuzzleCard } from "./InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "./PlayscriptHistoryDrawer";
 import { StageViewport } from "./StageViewport";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
+import type { TurnTelemetry } from "../lib/director-telemetry";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
   createReplaySession,
@@ -26,7 +28,14 @@ interface TurnResponse {
   beat: StageBeat;
   nextLedger: SessionLedger;
   clues: PublicClue[];
-  meta: { engine: "mock" | "step5"; repaired: boolean; latencyMs: number; violations: string[] };
+  meta: {
+    engine: "mock" | "step5";
+    model: string;
+    repaired: boolean;
+    latencyMs: number;
+    violations: string[];
+    usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  };
 }
 
 interface PuzzleResponse {
@@ -71,6 +80,9 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [sfxEnabled, setSfxEnabled] = useState(false);
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [telemetry, setTelemetry] = useState<TurnTelemetry[]>(session.directorTelemetry ?? []);
+  const [runtime, setRuntime] = useState<{ engine: "mock" | "step5"; model: string }>();
   const [mobileLedgerOpen, setMobileLedgerOpen] = useState(false);
   const [linkCopyMessage, setLinkCopyMessage] = useState<string | null>(null);
   const [flash, setFlash] = useState<StageBeat["contradictionVerified"] | null>(null);
@@ -91,6 +103,23 @@ export function StageShell({ session }: { session: StoredSession }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    fetch("/api/health", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("health"))))
+      .then((data: { mode: "live" | "mock"; model: string; configured: boolean }) => {
+        if (!active) return;
+        setRuntime({
+          engine: data.mode === "mock" || !data.configured ? "mock" : "step5",
+          model: data.model,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     setCaseView(session.caseView);
     setLedger(session.ledger);
     setHypothesisLinks(session.hypothesisLinks ?? []);
@@ -100,17 +129,26 @@ export function StageShell({ session }: { session: StoredSession }) {
     setSelectedClueId(undefined);
     setBoardOpen(false);
     setHistoryOpen(false);
+    setInspectorOpen(false);
+    setTelemetry(session.directorTelemetry ?? []);
     setAccusationOpen(false);
     setMobileLedgerOpen(false);
     setLinkCopyMessage(null);
     setFlash(null);
     setError(null);
-  }, [session.sessionId, session.caseView, session.ledger, session.hypothesisLinks]);
+  }, [
+    session.sessionId,
+    session.caseView,
+    session.ledger,
+    session.hypothesisLinks,
+    session.directorTelemetry,
+  ]);
 
   function persist(
     nextLedger: SessionLedger,
     nextCaseView = caseView,
     nextHypothesisLinks = hypothesisLinks,
+    nextTelemetry = telemetry,
   ) {
     saveSession({
       version: 1,
@@ -119,6 +157,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       ...(session.caseToken ? { caseToken: session.caseToken } : {}),
       ledger: nextLedger,
       hypothesisLinks: nextHypothesisLinks,
+      directorTelemetry: nextTelemetry,
       updatedAt: Date.now(),
     });
   }
@@ -182,9 +221,22 @@ export function StageShell({ session }: { session: StoredSession }) {
       if (!response.ok) throw await responseError(response);
       const data = (await response.json()) as TurnResponse;
       const nextCaseView = { ...caseView, clues: mergeClues(caseView.clues, data.clues) };
+      const nextTelemetry: TurnTelemetry[] = [
+        ...telemetry,
+        {
+          turn: data.nextLedger.turn,
+          engine: data.meta.engine,
+          model: data.meta.model,
+          repaired: data.meta.repaired,
+          latencyMs: data.meta.latencyMs,
+          violations: data.meta.violations,
+          usage: data.meta.usage,
+        },
+      ];
       setCaseView(nextCaseView);
       setLedger(data.nextLedger);
-      persist(data.nextLedger, nextCaseView);
+      setTelemetry(nextTelemetry);
+      persist(data.nextLedger, nextCaseView, hypothesisLinks, nextTelemetry);
       if (data.beat.contradictionVerified) {
         showContradiction(data.beat.contradictionVerified);
       } else if (data.clues.length > previousClueCount) {
@@ -351,6 +403,13 @@ export function StageShell({ session }: { session: StoredSession }) {
               className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
             >
               Script
+            </button>
+            <button
+              type="button"
+              onClick={() => setInspectorOpen(true)}
+              className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+            >
+              Inspector
             </button>
             <button
               type="button"
@@ -554,6 +613,15 @@ export function StageShell({ session }: { session: StoredSession }) {
         history={ledger.history}
         caseTitle={caseView.title}
         onClose={() => setHistoryOpen(false)}
+      />
+
+      <DirectorInspectorDrawer
+        open={inspectorOpen}
+        telemetry={telemetry}
+        currentBeat={currentBeat}
+        verdict={ledger.verdict}
+        runtime={runtime}
+        onClose={() => setInspectorOpen(false)}
       />
 
       <AccusationModal
