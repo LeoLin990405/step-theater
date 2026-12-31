@@ -1,0 +1,169 @@
+{
+  "metrics": {
+    "generatedAt": "2026-12-31T16:47:02.733Z",
+    "mode": "mock",
+    "model": "step-5",
+    "totalTurns": 15,
+    "firstPassValidTurns": 15,
+    "firstPassValidRate": 100,
+    "repairedTurns": 0,
+    "guardViolations": 0,
+    "falsePositiveProbes": 2,
+    "truePositiveProbes": 2,
+    "falsePositives": 0,
+    "truePositives": 2,
+    "contradictionAccuracy": 100,
+    "p50LatencyMs": 0,
+    "p95LatencyMs": 0,
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0,
+    "verdictOutcome": "solved",
+    "verdictScore": 100
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 2,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 3,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 4,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 5,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 6,
+      "kind": "puzzle",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 7,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c1_voss_lift",
+      "expectedContradictionId": "c1_voss_lift"
+    },
+    {
+      "turn": 8,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c2_voss_shear",
+      "expectedContradictionId": "c2_voss_shear"
+    },
+    {
+      "turn": 9,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 10,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 11,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 12,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 13,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 14,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "turn": 15,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    }
+  ],
+  "verdict": {
+    "outcome": "solved",
+    "score": 100
+  }
+}

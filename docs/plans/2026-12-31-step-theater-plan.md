@@ -240,11 +240,11 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
 - Consumes: `src/cases/last-signal-deck-4.ts`, `src/lib/stepfun-client.ts`, `src/lib/continuity-guard.ts`, `src/lib/mock-director.ts`.
 - Produces: `pnpm bench:step5` CLI script writing `docs/benchmarks/step5-15turn-report.md` (plus `--mock` flag for offline CI self-test).
 
-- [ ] **Step 1: Write `tests/bench-runner.test.ts` exercising the 15-turn script in `--mock` mode and asserting report metrics calculation**
-- [ ] **Step 2: Implement `scripts/bench-step5.ts` supporting both live `step-5` and `--mock` dry-run**
-- [ ] **Step 3: Update `README.md` with clear quickstart, screenshots/architecture overview, and Step 5 integration details**
-- [ ] **Step 4: Run full offline quality gate**
+- [x] **Step 1: Write `tests/bench-runner.test.ts` exercising the 15-turn script in `--mock` mode and asserting report metrics calculation**
+- [x] **Step 2: Implement `scripts/bench-step5.ts` supporting both live `step-5` and `--mock` dry-run**
+- [x] **Step 3: Update `README.md` with clear quickstart, screenshots/architecture overview, and Step 5 integration details**
+- [x] **Step 4: Run full offline quality gate**
   - Run: `pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock`
   - Expected: All pass with 0 errors.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add 15-turn Step 5 continuity benchmark harness and finalize docs"`
