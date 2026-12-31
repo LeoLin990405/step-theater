@@ -352,6 +352,7 @@ export function StageShell({ session }: { session: StoredSession }) {
             beat={currentBeat}
             suspects={caseView.suspects}
             composure={ledger.suspectComposure}
+            theme={caseView.theme}
             contradictionFlash={flash}
             onDismissContradiction={dismissContradiction}
             targetSuspectId={targetSuspectId}

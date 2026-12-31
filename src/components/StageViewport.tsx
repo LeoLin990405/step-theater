@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PublicCaseView, StageBeat } from "../lib/schema";
+import type { CaseTheme, PublicCaseView, StageBeat } from "../lib/schema";
 import { SuspectPortrait } from "./SuspectPortrait";
 
 interface StageViewportProps {
@@ -12,6 +12,7 @@ interface StageViewportProps {
   onDismissContradiction?: () => void;
   targetSuspectId?: string;
   onSelectSuspect?: (suspectId: string) => void;
+  theme?: CaseTheme;
 }
 
 const MOOD_CLASSES: Record<StageBeat["mood"], string> = {
@@ -30,6 +31,7 @@ export function StageViewport({
   onDismissContradiction,
   targetSuspectId,
   onSelectSuspect,
+  theme,
 }: StageViewportProps) {
   const activeSuspect = suspects.find((suspect) => suspect.id === beat.speakerId);
   const [dialogueRevealed, setDialogueRevealed] = useState(false);
@@ -45,7 +47,7 @@ export function StageViewport({
   }, [beat]);
 
   return (
-    <section aria-label="Stage viewport" className="border border-stage-line bg-stage-surface">
+    <section aria-label="Stage viewport" data-stage-theme={theme} className="border border-stage-line bg-stage-surface">
       {contradictionFlash && (
         <div
           key={contradictionFlash.contradictionId}
@@ -102,6 +104,25 @@ export function StageViewport({
               <circle cx="450" cy="220" r="120" />
               <circle cx="450" cy="220" r="84" />
               <path d="M450 70V370M300 220H600" />
+            </g>
+          )}
+          {theme === "train_noir" && (
+            <g data-train-window="true" pointerEvents="none">
+              <rect x="42" y="34" width="816" height="452" rx="30" fill="#0B0F16" fillOpacity=".2" stroke="var(--muted-chalk)" strokeOpacity=".22" strokeWidth="3" />
+              <path d="M450 34V486M42 260H858" stroke="var(--muted-chalk)" strokeOpacity=".16" strokeWidth="3" />
+              <path d="M72 76Q250 52 420 74M492 420Q690 394 826 422" fill="none" stroke="var(--stage-chalk)" strokeOpacity=".08" strokeWidth="8" strokeLinecap="round" />
+              <g className="train-snow-drift" fill="var(--stage-chalk)">
+                <circle cx="126" cy="92" r="2.4" opacity=".5" />
+                <circle cx="208" cy="156" r="1.6" opacity=".35" />
+                <circle cx="318" cy="104" r="2" opacity=".42" />
+                <circle cx="536" cy="138" r="2.2" opacity=".46" />
+                <circle cx="642" cy="82" r="1.5" opacity=".32" />
+                <circle cx="752" cy="172" r="2.5" opacity=".5" />
+                <circle cx="166" cy="342" r="1.8" opacity=".38" />
+                <circle cx="286" cy="398" r="2.3" opacity=".44" />
+                <circle cx="574" cy="356" r="1.7" opacity=".36" />
+                <circle cx="704" cy="306" r="2.1" opacity=".4" />
+              </g>
             </g>
           )}
         </svg>

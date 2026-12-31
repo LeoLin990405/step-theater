@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AccusationModal } from "../src/components/AccusationModal";
 import { EvidenceLedger } from "../src/components/EvidenceLedger";
-import { InlinePuzzleCard } from "../src/components/InlinePuzzleCard";
+import { InlinePuzzleCard, RedactedDocumentInspector } from "../src/components/InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "../src/components/PlayscriptHistoryDrawer";
 import { StageShell } from "../src/components/StageShell";
 import { StageViewport } from "../src/components/StageViewport";
@@ -93,6 +93,45 @@ describe("Task 6 stage components", () => {
     expect(switchBoard).toContain("Vault");
     expect(switchBoard).toContain("East corridor");
     expect(switchBoard).not.toContain("101");
+  });
+
+  it("reveals redacted manifest stamps only when the UV lamp is on", () => {
+    const orientBlueprint = getFlagshipCase("midnight-sleeper");
+    const orient = projectPublicCase(orientBlueprint);
+    const lampOff = renderToStaticMarkup(
+      <RedactedDocumentInspector puzzle={orient.puzzle} uvOn={false} onToggleUv={() => undefined} />,
+    );
+    const lampOn = renderToStaticMarkup(
+      <RedactedDocumentInspector puzzle={orient.puzzle} uvOn onToggleUv={() => undefined} />,
+    );
+    const card = renderToStaticMarkup(
+      <InlinePuzzleCard puzzle={orient.puzzle} onSolve={async () => ({ solved: true, message: "Open" })} />,
+    );
+
+    expect(card).toContain("UV Redacted Document Inspector");
+    expect(card).toContain('aria-pressed="false"');
+    expect(card).not.toContain("CARRIAGE 04");
+    expect(lampOff).not.toContain("CARRIAGE 04");
+    expect(lampOn).toContain('aria-pressed="true"');
+    expect(lampOn).toContain("CARRIAGE 04");
+    expect(lampOn).toContain("01:17");
+    expect(lampOn).not.toContain(orientBlueprint.puzzle.solution);
+  });
+
+  it("frames the train_noir stage with a snowbound carriage window", () => {
+    const orient = projectPublicCase(getFlagshipCase("midnight-sleeper"));
+    const markup = renderToStaticMarkup(
+      <StageViewport
+        beat={orient.openingScene}
+        suspects={orient.suspects}
+        composure={createInitialLedger(getFlagshipCase("midnight-sleeper"), "session_orient_stage").suspectComposure}
+        theme={orient.theme}
+      />,
+    );
+
+    expect(markup).toContain('data-stage-theme="train_noir"');
+    expect(markup).toContain("data-train-window");
+    expect(markup).toContain("train-snow-drift");
   });
 
   it("renders an accessible accusation dialog with suspect and evidence controls", () => {

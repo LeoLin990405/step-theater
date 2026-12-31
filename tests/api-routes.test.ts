@@ -60,7 +60,7 @@ describe("Step Theater API routes", () => {
     const listResponse = await getCases();
     const listBody = (await listResponse.json()) as { cases: Array<Record<string, unknown>> };
     expect(listResponse.status).toBe(200);
-    expect(listBody.cases).toHaveLength(2);
+    expect(listBody.cases).toHaveLength(3);
     expect(JSON.stringify(listBody)).not.toContain("hiddenTruth");
     expect(JSON.stringify(listBody)).not.toContain("secretTruth");
 
@@ -193,6 +193,34 @@ describe("Step Theater API routes", () => {
     expect(wrong.status).toBe(200);
     expect(wrongBody).toContain('"solved":false');
     expect(wrongBody).not.toContain("0214");
+  });
+
+  it("solves the Orient Sleeper manifest server-side without leaking the code", async () => {
+    const blueprint = getFlagshipCase("midnight-sleeper");
+    const ledger = createInitialLedger(blueprint, "session_orient_api");
+    const correct = await post(solvePuzzle, {
+      caseId: blueprint.id,
+      ledger,
+      attempt: blueprint.puzzle.solution,
+    });
+    const correctBody = (await correct.json()) as {
+      solved: boolean;
+      unlockedClue?: { id: string };
+    };
+
+    expect(correct.status).toBe(200);
+    expect(correctBody.solved).toBe(true);
+    expect(correctBody.unlockedClue?.id).toBe(blueprint.puzzle.unlocksClueId);
+    expect(JSON.stringify(correctBody)).not.toContain('"solution"');
+    expect(JSON.stringify(correctBody)).not.toContain(blueprint.puzzle.solution);
+
+    const wrong = await post(solvePuzzle, {
+      caseId: blueprint.id,
+      ledger,
+      attempt: "0000",
+    });
+    expect(wrong.status).toBe(200);
+    expect(await wrong.json()).toMatchObject({ ok: true, solved: false });
   });
 
   it("grades correct and wrong accusations and reveals truth only in the verdict", async () => {

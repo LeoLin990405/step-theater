@@ -111,31 +111,40 @@ export default function HomePage() {
         )}
 
         {loading ? (
-          <div className="grid gap-6 md:grid-cols-2" aria-label="Loading playbills">
-            <div className="aspect-[16/10] max-h-[220px] animate-pulse border border-stage-line bg-stage-surface" />
-            <div className="aspect-[16/10] max-h-[220px] animate-pulse border border-stage-line bg-stage-surface" />
+          <div
+            className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+            aria-label="Loading playbills"
+            data-marquee-grid="three-column"
+          >
+            {[0, 1, 2].map((index) => (
+              <div key={index} className="aspect-[16/10] animate-pulse border border-stage-line bg-stage-surface" />
+            ))}
           </div>
         ) : (
-          <section aria-label="Featured cases" className="grid gap-7 md:grid-cols-2">
+          <section
+            aria-label="Featured cases"
+            className="grid gap-7 md:grid-cols-2 lg:grid-cols-3"
+            data-marquee-grid="three-column"
+          >
             {cases.map((summary) => (
-              <article key={summary.id} className="border border-stage-line bg-stage-surface">
+              <article key={summary.id} className="flex h-full flex-col border border-stage-line bg-stage-surface">
                 <PlaybillPoster
                   theme={summary.theme}
                   title={summary.title}
                   subtitle={summary.subtitle}
-                  className="w-full"
+                  className="w-full shrink-0"
                 />
-                <div className="border-t border-stage-line p-4 sm:p-5">
+                <div className="flex flex-1 flex-col border-t border-stage-line p-4 sm:p-5">
                   <h2 className="font-serif text-3xl leading-tight text-stage-chalk">{summary.title}</h2>
                   <p className="mt-2 text-sm text-muted-chalk">{summary.subtitle}</p>
-                  <p className="mt-4 text-sm text-muted-chalk">
+                  <p className="mb-4 mt-4 text-sm text-muted-chalk">
                     {summary.suspectCount} suspects · {summary.clueCount} clues · {summary.estimatedMinutes} min
                   </p>
                   <button
                     type="button"
                     onClick={() => enterCase(summary)}
                     disabled={openingId === summary.id}
-                    className="mt-4 w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                    className="mt-auto w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
                   >
                     {openingId === summary.id ? "Raising the curtain..." : "Enter Stage"}
                   </button>

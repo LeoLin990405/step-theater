@@ -13,8 +13,8 @@ import {
 } from "../src/lib/schema";
 
 describe("typed case schema and public projection", () => {
-  it("validates both flagship cases and their referential integrity", () => {
-    expect(FLAGSHIP_CASES).toHaveLength(2);
+  it("validates all flagship cases and their referential integrity", () => {
+    expect(FLAGSHIP_CASES).toHaveLength(3);
 
     for (const blueprint of FLAGSHIP_CASES) {
       expect(() => CaseBlueprintSchema.parse(blueprint)).not.toThrow();
@@ -81,9 +81,24 @@ describe("typed case schema and public projection", () => {
     expect(ledger.history[0]?.beat).toEqual(blueprint.openingScene);
   });
 
+  it("projects the Orient Sleeper redacted manifest without shipping its solution", () => {
+    const blueprint = getFlagshipCase("midnight-sleeper");
+    const publicView = projectPublicCase(blueprint);
+    const serialized = JSON.stringify(publicView);
+
+    expect(blueprint.theme).toBe("train_noir");
+    expect(blueprint.puzzle.kind).toBe("redacted_doc");
+    expect(blueprint.clues).toHaveLength(6);
+    expect(blueprint.hiddenTruth.keyContradictions).toHaveLength(2);
+    expect(publicView.puzzle.redactedLines).toEqual(blueprint.puzzle.redactedLines);
+    expect(serialized).not.toContain('"solution"');
+    expect(serialized).not.toContain(blueprint.puzzle.solution);
+    expect(serialized).not.toContain("hiddenTruth");
+  });
+
   it("lists only safe flagship summaries", () => {
     const summaries = listFlagshipSummaries();
-    expect(summaries).toHaveLength(2);
+    expect(summaries).toHaveLength(3);
     expect(summaries[0]).toMatchObject({
       id: "last-signal-deck-4",
       title: "The Last Signal on Deck 4",

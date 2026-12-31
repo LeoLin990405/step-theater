@@ -44,10 +44,20 @@ export const InlinePuzzleSchema = z.object({
   id: idSchema,
   title: z.string().trim().min(1).max(120),
   prompt: z.string().trim().min(1).max(600),
-  kind: z.enum(["code_lock", "switch_board"]),
+  kind: z.enum(["code_lock", "switch_board", "redacted_doc"]),
   solution: z.string().trim().min(1).max(32),
   hintClueId: idSchema,
   unlocksClueId: idSchema,
+  redactedLines: z
+    .array(
+      z.object({
+        id: idSchema,
+        text: shortTextSchema,
+        hiddenStamp: z.string().trim().min(1).max(120),
+      }),
+    )
+    .max(12)
+    .optional(),
 });
 
 export const KeyContradictionSchema = z.object({

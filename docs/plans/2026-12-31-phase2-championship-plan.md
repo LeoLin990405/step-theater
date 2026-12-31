@@ -92,10 +92,10 @@
 **Interfaces:**
 - Produces: 3rd playable flagship case (`midnight-sleeper`) + `redacted_doc` UV puzzle widget verified server-side via `/api/puzzle/solve`.
 
-- [ ] **Step 1: Write failing tests covering `midnightSleeper` blueprint validity, `projectPublicCase` stripping `puzzle.solution` while preserving `redactedLines`, `/api/puzzle/solve` solving `midnight-sleeper`, and `InlinePuzzleCard` UV toggle behavior (Review Focus #4)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Update `schema.ts`, author `src/cases/midnight-sleeper.ts`, register in `src/cases/index.ts`, implement `redacted_doc` UV Inspector in `InlinePuzzleCard.tsx`, and update 3-column Marquee grid in `page.tsx`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests covering `midnightSleeper` blueprint validity, `projectPublicCase` stripping `puzzle.solution` while preserving `redactedLines`, `/api/puzzle/solve` solving `midnight-sleeper`, and `InlinePuzzleCard` UV toggle behavior (Review Focus #4)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Update `schema.ts`, author `src/cases/midnight-sleeper.ts`, register in `src/cases/index.ts`, implement `redacted_doc` UV Inspector in `InlinePuzzleCard.tsx`, and update 3-column Marquee grid in `page.tsx`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add 3rd flagship case (Midnight on the Orient Sleeper) and UV redacted-doc puzzle"`
 
 ---

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import HomePage from "../src/app/page";
 import { EngineBadge } from "../src/components/EngineBadge";
 import { EpisodeForgeBar } from "../src/components/EpisodeForgeBar";
 import { PlaybillPoster } from "../src/components/PlaybillPoster";
@@ -13,6 +14,10 @@ import {
   type SessionStorage,
 } from "../src/lib/storage";
 import { projectPublicCase } from "../src/lib/schema";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 function memoryStorage(): SessionStorage {
   const values = new Map<string, string>();
@@ -80,6 +85,13 @@ describe("Task 5 Marquee components", () => {
       expect(markup).toContain("block h-full w-full");
     }
     expect(new Set([maritime, gallery, custom, train]).size).toBe(4);
+  });
+
+  it("uses a balanced three-column marquee at desktop widths", () => {
+    const markup = renderToStaticMarkup(<HomePage />);
+
+    expect(markup).toContain("lg:grid-cols-3");
+    expect(markup).toContain('data-marquee-grid="three-column"');
   });
 
   it("renders the forge prompt, premise sparks, and engine badge shell", () => {
