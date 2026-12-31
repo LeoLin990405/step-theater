@@ -117,10 +117,10 @@
   - `/play/shared` share-link launcher
   - Spoiler-free Verdict Scorecard text generator `formatVerdictScorecard(caseView, verdict, turnCount)`.
 
-- [ ] **Step 1: Write failing tests in `tests/sealed-token.test.ts` (compression ratio >= 40%, v1 backward compat, tamper rejection, bomb limit) and `tests/api-routes.test.ts` (`/api/cases/from-token` strips `hiddenTruth` and rejects tampered tokens with 400) (Review Focus #2)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `v2` compression in `sealed-token.ts`, `/api/cases/from-token`, `/play/shared/page.tsx`, share button in `StageShell.tsx`, and scorecard/SVG export in `VerdictPlaybill.tsx`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests in `tests/sealed-token.test.ts` (compression ratio >= 40%, v1 backward compat, tamper rejection, bomb limit) and `tests/api-routes.test.ts` (`/api/cases/from-token` strips `hiddenTruth` and rejects tampered tokens with 400) (Review Focus #2)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `v2` compression in `sealed-token.ts`, `/api/cases/from-token`, `/play/shared/page.tsx`, share button in `StageShell.tsx`, and scorecard/SVG export in `VerdictPlaybill.tsx`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add v2 compressed shareable forged episode links and verdict scorecard export"`
 
 ---

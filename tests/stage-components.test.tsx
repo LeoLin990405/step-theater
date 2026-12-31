@@ -12,6 +12,7 @@ import { getFlagshipCase } from "../src/cases";
 import { runMockAccusation } from "../src/lib/mock-director";
 import { createInitialLedger, projectPublicCase, type StageBeat } from "../src/lib/schema";
 import { createReplaySession, createStoredSession } from "../src/lib/storage";
+import { formatVerdictScorecard, renderVerdictPlaybillSvg } from "../src/lib/verdict-scorecard";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -160,6 +161,7 @@ describe("Task 6 stage components", () => {
       <VerdictPlaybill
         verdict={verdict}
         caseView={caseView}
+        turnCount={7}
         onReplay={() => undefined}
         onHome={() => undefined}
       />,
@@ -173,6 +175,30 @@ describe("Task 6 stage components", () => {
     expect(markup).toContain("Contradiction breakdown");
     expect(markup).toContain("Uncovered");
     expect(markup).toContain("Missed");
+    expect(markup).toContain("Copy Scorecard");
+    expect(markup).toContain("Download Playbill (.svg)");
+  });
+
+  it("formats spoiler-free scorecard and playbill exports", () => {
+    const verdict = runMockAccusation(blueprint, ledger, {
+      suspectId: "suspect_voss",
+      clueIds: ["clue_burnt_relay"],
+      motive: "Hide the audit.",
+    });
+    const scorecard = formatVerdictScorecard(caseView, verdict, 7);
+    const svg = renderVerdictPlaybillSvg(caseView, verdict, 7);
+
+    expect(scorecard).toContain(caseView.title);
+    expect(scorecard).toContain("Solved");
+    expect(scorecard).toContain("Turns: 7");
+    expect(scorecard).not.toContain(verdict.culpritId);
+    expect(scorecard).not.toContain(verdict.explanation);
+    expect(scorecard).not.toContain(verdict.hiddenTruth.realMotive);
+    expect(svg).toContain("<svg");
+    expect(svg).toContain(caseView.title);
+    expect(svg).not.toContain(verdict.culpritId);
+    expect(svg).not.toContain(verdict.explanation);
+    expect(svg).not.toContain("hiddenTruth");
   });
 
   it("does not instantiate audio during server rendering", () => {
@@ -287,5 +313,13 @@ describe("Task 9 noir stage polish", () => {
     const markup = renderToStaticMarkup(<StageShell session={session} />);
 
     expect(markup).toContain(">Script<");
+    expect(markup).not.toContain("Copy Episode Link");
+  });
+
+  it("offers a copyable episode link only for sealed custom cases", () => {
+    const session = createStoredSession(caseView, "sealed-case-token");
+    const markup = renderToStaticMarkup(<StageShell session={session} />);
+
+    expect(markup).toContain("Copy Episode Link");
   });
 });

@@ -72,6 +72,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mobileLedgerOpen, setMobileLedgerOpen] = useState(false);
+  const [linkCopyMessage, setLinkCopyMessage] = useState<string | null>(null);
   const [flash, setFlash] = useState<StageBeat["contradictionVerified"] | null>(null);
   const [seenClueIds, setSeenClueIds] = useState<string[]>(session.ledger.unlockedClueIds);
   const audioRef = useRef<StageAudio | null>(null);
@@ -101,6 +102,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setHistoryOpen(false);
     setAccusationOpen(false);
     setMobileLedgerOpen(false);
+    setLinkCopyMessage(null);
     setFlash(null);
     setError(null);
   }, [session.sessionId, session.caseView, session.ledger, session.hypothesisLinks]);
@@ -286,6 +288,17 @@ export function StageShell({ session }: { session: StoredSession }) {
     if (saveSession(fresh)) router.push(`/play/${fresh.sessionId}`);
   }
 
+  async function copyEpisodeLink() {
+    if (!session.caseToken) return;
+    try {
+      const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(session.caseToken)}`;
+      await navigator.clipboard.writeText(link);
+      setLinkCopyMessage("Episode link copied.");
+    } catch {
+      setLinkCopyMessage("Clipboard access is unavailable in this browser.");
+    }
+  }
+
   function openMobileLedger() {
     setSeenClueIds(ledger.unlockedClueIds);
     setMobileLedgerOpen(true);
@@ -311,6 +324,20 @@ export function StageShell({ session }: { session: StoredSession }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {session.caseToken && (
+              <button
+                type="button"
+                onClick={() => void copyEpisodeLink()}
+                className="border border-amber-spot px-3 py-1.5 text-sm text-amber-spot hover:bg-amber-spot/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+              >
+                Copy Episode Link
+              </button>
+            )}
+            {linkCopyMessage && (
+              <span role="status" className="font-mono text-[11px] text-muted-chalk">
+                {linkCopyMessage}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setBoardOpen(true)}
@@ -540,6 +567,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         <VerdictPlaybill
           verdict={ledger.verdict}
           caseView={caseView}
+          turnCount={ledger.turn}
           onReplay={replay}
           onHome={() => router.push("/")}
         />

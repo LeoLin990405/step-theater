@@ -34,3 +34,7 @@ export const AccusationRequestSchema = z.object({
 export const ForgeRequestSchema = z.object({
   premise: z.string().trim().min(10).max(240),
 });
+
+export const CaseFromTokenRequestSchema = z.object({
+  caseToken: z.string().trim().min(1).max(20_000),
+});

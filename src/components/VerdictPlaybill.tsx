@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import type { AccusationResult, PublicCaseView } from "../lib/schema";
+import { formatVerdictScorecard, renderVerdictPlaybillSvg } from "../lib/verdict-scorecard";
 
 interface VerdictPlaybillProps {
   verdict: AccusationResult;
   caseView: PublicCaseView;
+  turnCount: number;
   onReplay: () => void;
   onHome: () => void;
 }
@@ -15,10 +18,36 @@ const OUTCOME_LABELS: Record<AccusationResult["outcome"], string> = {
   cold_case: "Cold case",
 };
 
-export function VerdictPlaybill({ verdict, caseView, onReplay, onHome }: VerdictPlaybillProps) {
+export function VerdictPlaybill({ verdict, caseView, turnCount, onReplay, onHome }: VerdictPlaybillProps) {
   const culprit = caseView.suspects.find((suspect) => suspect.id === verdict.culpritId);
   const contradictionTitle = (clueId: string) =>
     caseView.clues.find((clue) => clue.id === clueId)?.title ?? "Undiscovered clue";
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+
+  async function copyScorecard() {
+    try {
+      await navigator.clipboard.writeText(formatVerdictScorecard(caseView, verdict, turnCount));
+      setExportMessage("Scorecard copied.");
+    } catch {
+      setExportMessage("Clipboard access is unavailable in this browser.");
+    }
+  }
+
+  function downloadPlaybill() {
+    const blob = new Blob([renderVerdictPlaybillSvg(caseView, verdict, turnCount)], {
+      type: "image/svg+xml;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const slug = caseView.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    anchor.href = url;
+    anchor.download = `${slug || "step-theater"}-verdict.svg`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    setExportMessage("Playbill downloaded.");
+  }
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-stage-ink/92 p-4 sm:p-8" role="dialog" aria-modal="true" aria-labelledby="verdict-title">
@@ -102,7 +131,27 @@ export function VerdictPlaybill({ verdict, caseView, onReplay, onHome }: Verdict
           </div>
         </div>
 
-        <div className="mt-9 flex flex-wrap justify-end gap-3 border-t border-dossier-ink/25 pt-6">
+        <div className="mt-9 border-t border-dossier-ink/25 pt-6">
+          {exportMessage && (
+            <p role="status" className="mb-4 text-sm text-dossier-ink/70">
+              {exportMessage}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => void copyScorecard()}
+            className="border border-dossier-ink/40 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
+          >
+            Copy Scorecard
+          </button>
+          <button
+            type="button"
+            onClick={downloadPlaybill}
+            className="border border-dossier-ink/40 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
+          >
+            Download Playbill (.svg)
+          </button>
           <button
             type="button"
             onClick={onHome}
@@ -117,6 +166,7 @@ export function VerdictPlaybill({ verdict, caseView, onReplay, onHome }: Verdict
           >
             Replay this case
           </button>
+          </div>
         </div>
       </article>
     </div>

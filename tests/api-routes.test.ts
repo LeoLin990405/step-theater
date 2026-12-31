@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getCase } from "../src/app/api/cases/[id]/route";
+import { POST as caseFromToken } from "../src/app/api/cases/from-token/route";
 import { GET as getCases } from "../src/app/api/cases/route";
 import { POST as accuse } from "../src/app/api/director/accuse/route";
 import { POST as turn } from "../src/app/api/director/turn/route";
 import { GET as health } from "../src/app/api/health/route";
 import { POST as solvePuzzle } from "../src/app/api/puzzle/solve/route";
 import { getFlagshipCase } from "../src/cases";
-import { runMockAccusation } from "../src/lib/mock-director";
+import { runMockAccusation, runMockForge } from "../src/lib/mock-director";
+import { sealBlueprint } from "../src/lib/sealed-token";
 import { createInitialLedger } from "../src/lib/schema";
 
 function post(handler: (request: Request) => Promise<Response>, body: unknown): Promise<Response> {
@@ -221,6 +223,34 @@ describe("Step Theater API routes", () => {
     });
     expect(wrong.status).toBe(200);
     expect(await wrong.json()).toMatchObject({ ok: true, solved: false });
+  });
+
+  it("loads a shared forged case from a sealed token without leaking secrets", async () => {
+    const blueprint = runMockForge("A stolen chess clock during a snowbound train journey.");
+    const caseToken = sealBlueprint(blueprint);
+    const response = await post(caseFromToken, { caseToken });
+    const body = (await response.json()) as { ok: boolean; caseView: Record<string, unknown> };
+    const serialized = JSON.stringify(body);
+
+    expect(response.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.caseView.id).toBe(blueprint.id);
+    expect(serialized).not.toContain("hiddenTruth");
+    expect(serialized).not.toContain("secretTruth");
+    expect(serialized).not.toContain("culpritId");
+    expect(serialized).not.toContain('"solution"');
+    expect(serialized).not.toContain("contradicts");
+  });
+
+  it("rejects tampered shared case tokens with a typed 400 response", async () => {
+    const caseToken = sealBlueprint(runMockForge("A missing violin during an alpine sleeper journey."));
+    const bytes = Buffer.from(caseToken, "base64url");
+    bytes[bytes.length - 1] ^= 0xff;
+    const response = await post(caseFromToken, { caseToken: bytes.toString("base64url") });
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({ ok: false, code: "INVALID_CASE_TOKEN" });
   });
 
   it("grades correct and wrong accusations and reveals truth only in the verdict", async () => {
