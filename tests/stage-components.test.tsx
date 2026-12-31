@@ -253,6 +253,19 @@ describe("Task 9 noir stage polish", () => {
     );
   });
 
+  it("fits the complete silhouette inside wide compact portrait cards", () => {
+    const compact = renderToStaticMarkup(
+      <SuspectPortrait seed="lucien-spectacles" name="Lucien Renaud" composure={57} size="sm" />,
+    );
+    const full = renderToStaticMarkup(
+      <SuspectPortrait seed="lucien-spectacles" name="Lucien Renaud" composure={57} size="md" />,
+    );
+
+    expect(compact).toContain('viewBox="0 0 240 300"');
+    expect(compact).toContain('preserveAspectRatio="xMidYMin meet"');
+    expect(full).toContain('preserveAspectRatio="xMidYMid slice"');
+  });
+
   it("renders clickable suspect cards with public alibi peeks and skippable dialogue cadence", () => {
     const onSelectSuspect = vi.fn();
     const markup = renderToStaticMarkup(

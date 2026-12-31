@@ -87,6 +87,8 @@ describe("typed case schema and public projection", () => {
     const serialized = JSON.stringify(publicView);
 
     expect(blueprint.theme).toBe("train_noir");
+    expect(blueprint.setting).toContain("beside an untouched brandy glass");
+    expect(blueprint.setting).not.toContain("beside a untouched brandy glass");
     expect(blueprint.puzzle.kind).toBe("redacted_doc");
     expect(blueprint.clues).toHaveLength(6);
     expect(blueprint.hiddenTruth.keyContradictions).toHaveLength(2);

@@ -5,7 +5,7 @@ export const midnightSleeper = CaseBlueprintSchema.parse({
   title: "Midnight on the Orient Sleeper",
   subtitle: "1968 · Zurich Sleeper Express",
   setting:
-    "December 1968. A snowdrift has stopped the Orient Sleeper between Bern and Zurich. In carriage four, diplomatic courier Anton Vane is dead beside a untouched brandy glass, and the manifest in his case has been rewritten in invisible ink.",
+    "December 1968. A snowdrift has stopped the Orient Sleeper between Bern and Zurich. In carriage four, diplomatic courier Anton Vane is dead beside an untouched brandy glass, and the manifest in his case has been rewritten in invisible ink.",
   premise:
     "A diplomatic courier is murdered aboard a snowbound 1968 sleeper train, and a UV-altered manifest hides the killer's route through the carriage.",
   theme: "train_noir",

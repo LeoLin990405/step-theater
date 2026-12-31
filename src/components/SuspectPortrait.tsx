@@ -149,7 +149,7 @@ export function SuspectPortrait({
     >
       <svg
         viewBox="0 0 240 300"
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio={size === "sm" ? "xMidYMin meet" : "xMidYMid slice"}
         role="img"
         aria-label={`${name}, composure ${value}%`}
         className="h-full w-full"
