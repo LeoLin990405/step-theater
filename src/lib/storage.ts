@@ -1,0 +1,140 @@
+import { z } from "zod";
+import {
+  PublicCaseViewSchema,
+  SessionLedgerSchema,
+  type PublicCaseView,
+  type SessionLedger,
+} from "./schema";
+
+const STORAGE_PREFIX = "step-theater:session:";
+const SESSION_VERSION = 1;
+
+export interface SessionStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+  key(index: number): string | null;
+  readonly length: number;
+}
+
+const StoredSessionSchema = z.object({
+  version: z.literal(SESSION_VERSION),
+  sessionId: z.string().min(1),
+  caseView: PublicCaseViewSchema,
+  caseToken: z.string().min(1).optional(),
+  ledger: SessionLedgerSchema,
+  updatedAt: z.number().finite(),
+});
+
+type StoredSessionInferred = z.infer<typeof StoredSessionSchema>;
+
+export type StoredSession = Omit<StoredSessionInferred, "ledger"> & {
+  ledger: SessionLedger;
+};
+
+function defaultStorage(): SessionStorage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveStorage(storage?: SessionStorage): SessionStorage | undefined {
+  return storage ?? defaultStorage();
+}
+
+export function sessionKey(sessionId: string): string {
+  return `${STORAGE_PREFIX}${sessionId}`;
+}
+
+function createSessionId(): string {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `session_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function createInitialLedgerFromPublicCase(
+  caseView: PublicCaseView,
+  sessionId: string,
+  caseToken?: string,
+): SessionLedger {
+  return SessionLedgerSchema.parse({
+    sessionId,
+    caseId: caseView.id,
+    ...(caseToken ? { caseToken } : {}),
+    turn: 0,
+    unlockedClueIds: caseView.clues.filter((clue) => clue.startsUnlocked).map((clue) => clue.id),
+    puzzleSolved: false,
+    verifiedContradictionIds: [],
+    suspectComposure: Object.fromEntries(
+      caseView.suspects.map((suspect) => [suspect.id, suspect.initialComposure]),
+    ),
+    statements: [],
+    history: [{ turn: 0, playerAction: "Opening scene", beat: caseView.openingScene }],
+  }) as SessionLedger;
+}
+
+export function createStoredSession(caseView: PublicCaseView, caseToken?: string): StoredSession {
+  const sessionId = createSessionId();
+  return {
+    version: SESSION_VERSION,
+    sessionId,
+    caseView,
+    ...(caseToken ? { caseToken } : {}),
+    ledger: createInitialLedgerFromPublicCase(caseView, sessionId, caseToken),
+    updatedAt: Date.now(),
+  };
+}
+
+export function saveSession(session: StoredSession, storage?: SessionStorage): boolean {
+  const target = resolveStorage(storage);
+  if (!target) return false;
+  try {
+    target.setItem(sessionKey(session.sessionId), JSON.stringify({ ...session, updatedAt: Date.now() }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadSession(sessionId: string, storage?: SessionStorage): StoredSession | null {
+  const target = resolveStorage(storage);
+  if (!target) return null;
+  const key = sessionKey(sessionId);
+  const raw = target.getItem(key);
+  if (!raw) return null;
+
+  try {
+    const parsed = StoredSessionSchema.parse(JSON.parse(raw));
+    if (parsed.sessionId !== sessionId || parsed.ledger.sessionId !== sessionId) {
+      target.removeItem(key);
+      return null;
+    }
+    return parsed as StoredSession;
+  } catch {
+    target.removeItem(key);
+    return null;
+  }
+}
+
+export function clearSession(sessionId: string, storage?: SessionStorage): void {
+  resolveStorage(storage)?.removeItem(sessionKey(sessionId));
+}
+
+export function findResumableSession(caseId: string, storage?: SessionStorage): StoredSession | null {
+  const target = resolveStorage(storage);
+  if (!target) return null;
+  const sessions: StoredSession[] = [];
+  for (let index = 0; index < target.length; index += 1) {
+    const key = target.key(index);
+    if (!key?.startsWith(STORAGE_PREFIX)) continue;
+    const session = loadSession(key.slice(STORAGE_PREFIX.length), target);
+    if (session?.caseView.id === caseId && !session.ledger.verdict && session.ledger.turn < session.caseView.maxTurns) {
+      sessions.push(session);
+    }
+  }
+  sessions.sort((left, right) => right.updatedAt - left.updatedAt);
+  return sessions[0] ?? null;
+}

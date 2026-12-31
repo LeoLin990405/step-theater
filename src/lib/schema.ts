@@ -281,6 +281,7 @@ export const PublicCaseSummarySchema = z.object({
 });
 
 export type Mood = z.infer<typeof MoodSchema>;
+export type CaseTheme = z.infer<typeof CaseThemeSchema>;
 export type Clue = z.infer<typeof ClueSchema>;
 export type Suspect = z.infer<typeof SuspectSchema>;
 export type InlinePuzzle = z.infer<typeof InlinePuzzleSchema>;

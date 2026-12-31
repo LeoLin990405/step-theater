@@ -167,12 +167,12 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
 - Consumes: `GET /api/cases`, `GET /api/health`, `POST /api/forge`, `src/lib/storage.ts`.
 - Produces: Instant-play Theater Marquee landing screen matching `docs/DESIGN.md` Section 3A.
 
-- [ ] **Step 1: Implement `src/lib/storage.ts` (typed `localStorage` session persistence + safe corrupt-JSON recovery)**
-- [ ] **Step 2: Implement `PlaybillPoster.tsx` (custom atmospheric vector posters for `maritime_noir`, `gallery_noir`, and `custom_noir`), `EngineBadge.tsx` (`Live · Step 5` vs `Offline Demo`), and `EpisodeForgeBar.tsx` (1-sentence input + 3 clickable premise sparks + loading state)**
-- [ ] **Step 3: Implement `src/app/page.tsx` with immediate "Enter Stage" flow (clicking creates/resumes session and routes to `/play/[sessionId]`)**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build`**
+- [x] **Step 1: Implement `src/lib/storage.ts` (typed `localStorage` session persistence + safe corrupt-JSON recovery)**
+- [x] **Step 2: Implement `PlaybillPoster.tsx` (custom atmospheric vector posters for `maritime_noir`, `gallery_noir`, and `custom_noir`), `EngineBadge.tsx` (`Live · Step 5` vs `Offline Demo`), and `EpisodeForgeBar.tsx` (1-sentence input + 3 clickable premise sparks + loading state)**
+- [x] **Step 3: Implement `src/app/page.tsx` with immediate "Enter Stage" flow (clicking creates/resumes session and routes to `/play/[sessionId]`)**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build`**
   - Expected: Clean production build with zero warnings/errors.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: build Theater Marquee landing page with SVG playbills and forge bar"`
 
 ---
