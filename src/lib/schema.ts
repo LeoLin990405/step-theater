@@ -438,3 +438,7 @@ export const STAGE_BEAT_JSON_SCHEMA = makeStrictJsonSchema(
 export const CASE_BLUEPRINT_JSON_SCHEMA = makeStrictJsonSchema(
   z.toJSONSchema(CaseBlueprintSchema, { target: "draft-7", io: "input" }),
 ) as JsonSchemaObject;
+
+export const ACCUSATION_RESULT_JSON_SCHEMA = makeStrictJsonSchema(
+  z.toJSONSchema(AccusationResultSchema, { target: "draft-7", io: "input" }),
+) as JsonSchemaObject;

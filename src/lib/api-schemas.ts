@@ -1,0 +1,32 @@
+import { z } from "zod";
+import { SessionLedgerSchema } from "./schema";
+
+const idSchema = z.string().trim().min(1).max(120);
+const optionalNullableId = idSchema
+  .nullish()
+  .transform((value) => value ?? undefined);
+
+export const DirectorTurnRequestSchema = z.object({
+  caseId: idSchema,
+  caseToken: z.string().trim().min(1).max(20_000).optional(),
+  ledger: SessionLedgerSchema,
+  action: z.string().trim().min(1).max(500),
+  targetSuspectId: optionalNullableId,
+  presentedClueId: optionalNullableId,
+});
+
+export const PuzzleSolveRequestSchema = z.object({
+  caseId: idSchema,
+  caseToken: z.string().trim().min(1).max(20_000).optional(),
+  ledger: SessionLedgerSchema,
+  attempt: z.string().trim().min(1).max(32),
+});
+
+export const AccusationRequestSchema = z.object({
+  caseId: idSchema,
+  caseToken: z.string().trim().min(1).max(20_000).optional(),
+  ledger: SessionLedgerSchema,
+  suspectId: idSchema,
+  clueIds: z.array(idSchema).max(20),
+  motive: z.string().trim().min(1).max(500),
+});

@@ -1,0 +1,87 @@
+import { DirectorTurnRequestSchema } from "../../../../lib/api-schemas";
+import { ApiError, handleApiError, jsonResponse, parseRequest, readJson } from "../../../../lib/api-utils";
+import { getRuntimeConfig } from "../../../../lib/config";
+import { applyContinuityGuard } from "../../../../lib/continuity-guard";
+import { runMockTurn } from "../../../../lib/mock-director";
+import { resolveCase } from "../../../../lib/resolve-case";
+import { STAGE_BEAT_JSON_SCHEMA, StageBeatSchema, type StageBeat } from "../../../../lib/schema";
+import { callStep5Structured } from "../../../../lib/stepfun-client";
+import { buildTurnMessages } from "../../../../lib/stepfun-prompts";
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  try {
+    const input = parseRequest(DirectorTurnRequestSchema, await readJson(request));
+    const blueprint = resolveCase(input);
+    if (input.ledger.caseId !== input.caseId) {
+      throw new ApiError("LEDGER_CASE_MISMATCH", "The ledger belongs to a different case", 400);
+    }
+    if (input.ledger.verdict) {
+      throw new ApiError("GAME_FINISHED", "The verdict has already been recorded", 409);
+    }
+    if (input.ledger.turn >= blueprint.maxTurns) {
+      throw new ApiError("TURN_LIMIT_REACHED", "This episode has reached its turn limit", 409);
+    }
+
+    const config = getRuntimeConfig();
+    let rawBeat: StageBeat;
+    let engine: "mock" | "step5";
+    let repaired = false;
+    let latencyMs = 0;
+
+    if (config.allowMock) {
+      rawBeat = runMockTurn(blueprint, input.ledger, {
+        action: input.action,
+        targetSuspectId: input.targetSuspectId,
+        presentedClueId: input.presentedClueId,
+      });
+      engine = "mock";
+    } else {
+      if (!config.apiKey) {
+        throw new ApiError("UPSTREAM_UNAVAILABLE", "STEPFUN_API_KEY is not configured", 503, true);
+      }
+      const result = await callStep5Structured({
+        schema: StageBeatSchema,
+        jsonSchemaName: "stage_beat",
+        jsonSchema: STAGE_BEAT_JSON_SCHEMA,
+        messages: buildTurnMessages(blueprint, input.ledger, {
+          action: input.action,
+          targetSuspectId: input.targetSuspectId,
+          presentedClueId: input.presentedClueId,
+        }),
+        temperature: 0.4,
+        config,
+      });
+      rawBeat = result.data;
+      engine = "step5";
+      repaired = result.repaired;
+      latencyMs = result.latencyMs;
+    }
+
+    const guarded = applyContinuityGuard(
+      blueprint,
+      input.ledger,
+      rawBeat,
+      input.action,
+      input.presentedClueId,
+    );
+    if (input.caseToken) {
+      guarded.nextLedger.caseToken = input.caseToken;
+    }
+
+    return jsonResponse({
+      ok: true,
+      beat: guarded.sanitizedBeat,
+      nextLedger: guarded.nextLedger,
+      meta: {
+        engine,
+        repaired,
+        latencyMs,
+        violations: guarded.violations,
+      },
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

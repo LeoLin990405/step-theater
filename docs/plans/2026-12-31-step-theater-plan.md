@@ -139,17 +139,17 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
 - Consumes: `src/cases/index.ts`, `src/lib/sealed-token.ts`, `src/lib/stepfun-client.ts`, `src/lib/mock-director.ts`, `src/lib/continuity-guard.ts`.
 - Produces: Next.js Route Handlers conforming verbatim to `docs/SPEC.md` Section 6.
 
-- [ ] **Step 1: Write failing tests in `tests/api-routes.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/api-routes.test.ts`**
   - Test `/api/health` returns `{ ok: true, mode, model, baseUrlHost }` and never includes API key.
   - Test `/api/cases` and `/api/cases/last-signal-deck-4` return stripped `PublicCaseView` (Review Focus #1).
   - Test `/api/director/turn` rejects empty action, >500-char action, tampered `caseToken` (400), and post-verdict / over-maxTurns action (409) (Review Focus #4 & #5).
   - Test `/api/puzzle/solve` unlocks the reward clue on exact match (`0214`) and returns `solved: false` without leaking solution on wrong code.
   - Test `/api/director/accuse` grades correct vs. wrong culprit and reveals `hiddenTruth` ONLY in the post-verdict payload.
-- [ ] **Step 2: Run `pnpm test` to verify tests fail**
-- [ ] **Step 3: Implement `resolve-case.ts` and all 6 route handlers**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test`**
+- [x] **Step 2: Run `pnpm test` to verify tests fail**
+- [x] **Step 3: Implement `resolve-case.ts` and all 6 route handlers**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test`**
   - Expected: All pass.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add director, puzzle, accusation, and case API routes"`
 
 ---

@@ -1,0 +1,226 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as getCase } from "../src/app/api/cases/[id]/route";
+import { GET as getCases } from "../src/app/api/cases/route";
+import { POST as accuse } from "../src/app/api/director/accuse/route";
+import { POST as turn } from "../src/app/api/director/turn/route";
+import { GET as health } from "../src/app/api/health/route";
+import { POST as solvePuzzle } from "../src/app/api/puzzle/solve/route";
+import { getFlagshipCase } from "../src/cases";
+import { runMockAccusation } from "../src/lib/mock-director";
+import { createInitialLedger } from "../src/lib/schema";
+
+function post(handler: (request: Request) => Promise<Response>, body: unknown): Promise<Response> {
+  return handler(
+    new Request("http://localhost/api/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+function baseLedger() {
+  return createInitialLedger(getFlagshipCase("last-signal-deck-4"), "session_api");
+}
+
+describe("Step Theater API routes", () => {
+  beforeEach(() => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "1");
+    vi.stubEnv("STEPFUN_API_KEY", "");
+    vi.stubEnv("STEPFUN_BASE_URL", "https://api.stepfun.test/v1");
+    vi.stubEnv("STEPFUN_MODEL", "step-5");
+    vi.stubEnv("STEP_THEATER_SECRET", "api-test-secret");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("reports health, mock mode, and configured state without leaking credentials", async () => {
+    const response = await health();
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      ok: true,
+      mode: "mock",
+      model: "step-5",
+      baseUrlHost: "api.stepfun.test",
+      configured: false,
+    });
+    expect(JSON.stringify(body)).not.toContain("test-key");
+
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const configured = (await (await health()).json()) as Record<string, unknown>;
+    expect(configured.configured).toBe(true);
+    expect(JSON.stringify(configured)).not.toContain("test-key");
+  });
+
+  it("lists cases and returns a secret-free public case view", async () => {
+    const listResponse = await getCases();
+    const listBody = (await listResponse.json()) as { cases: Array<Record<string, unknown>> };
+    expect(listResponse.status).toBe(200);
+    expect(listBody.cases).toHaveLength(2);
+    expect(JSON.stringify(listBody)).not.toContain("hiddenTruth");
+    expect(JSON.stringify(listBody)).not.toContain("secretTruth");
+
+    const response = await getCase(
+      new Request("http://localhost/api/cases/last-signal-deck-4"),
+      { params: Promise.resolve({ id: "last-signal-deck-4" }) },
+    );
+    const body = (await response.json()) as { caseView: Record<string, unknown> };
+    const serialized = JSON.stringify(body);
+    expect(response.status).toBe(200);
+    expect(serialized).not.toContain("hiddenTruth");
+    expect(serialized).not.toContain("secretTruth");
+    expect(serialized).not.toContain("culpritId");
+    expect(serialized).not.toContain("solution");
+    expect(serialized).not.toContain("contradicts");
+    expect(serialized).not.toContain(getFlagshipCase("last-signal-deck-4").clues[2]?.summary);
+  });
+
+  it("rejects empty and overlong actions before calling the director", async () => {
+    const empty = await post(turn, { caseId: "last-signal-deck-4", ledger: baseLedger(), action: " " });
+    const long = await post(turn, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      action: "x".repeat(501),
+    });
+
+    expect(empty.status).toBe(400);
+    expect(long.status).toBe(400);
+  });
+
+  it("rejects tampered case tokens with a typed 400 response", async () => {
+    const ledger = { ...baseLedger(), caseId: "custom-noir-commission", caseToken: "tampered" };
+    const response = await post(turn, {
+      caseId: "custom-noir-commission",
+      caseToken: "tampered",
+      ledger,
+      action: "Continue the investigation",
+    });
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({ ok: false, code: "INVALID_CASE_TOKEN" });
+    expect(JSON.stringify(body)).not.toContain("stack");
+  });
+
+  it("rejects turns after verdict or at the turn limit", async () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const verdictLedger = baseLedger();
+    verdictLedger.verdict = runMockAccusation(blueprint, verdictLedger, {
+      suspectId: "suspect_voss",
+      clueIds: ["clue_burnt_relay"],
+      motive: "Hide the audit.",
+    });
+    const afterVerdict = await post(turn, {
+      caseId: blueprint.id,
+      ledger: verdictLedger,
+      action: "One more question",
+    });
+    const maxedLedger = { ...baseLedger(), turn: blueprint.maxTurns };
+    const afterLimit = await post(turn, {
+      caseId: blueprint.id,
+      ledger: maxedLedger,
+      action: "One more question",
+    });
+
+    expect(afterVerdict.status).toBe(409);
+    expect(afterLimit.status).toBe(409);
+  });
+
+  it("runs a deterministic mock turn and returns only sanitized state", async () => {
+    const response = await post(turn, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      action: "Present the burnt relay slip to Voss",
+      targetSuspectId: "suspect_voss",
+      presentedClueId: "clue_burnt_relay",
+    });
+    const body = (await response.json()) as {
+      ok: boolean;
+      beat: { contradictionVerified?: { contradictionId: string } };
+      nextLedger: { verifiedContradictionIds: string[] };
+      meta: { engine: string; violations: string[] };
+    };
+    const serialized = JSON.stringify(body);
+
+    expect(response.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.meta.engine).toBe("mock");
+    expect(body.beat.contradictionVerified?.contradictionId).toBe("c1_voss_lift");
+    expect(body.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
+    expect(serialized).not.toContain("hiddenTruth");
+    expect(serialized).not.toContain("secretTruth");
+    expect(serialized).not.toContain("culpritId");
+  });
+
+  it("verifies puzzle answers exactly and never leaks the solution", async () => {
+    const correct = await post(solvePuzzle, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      attempt: "0214",
+    });
+    const correctBody = (await correct.json()) as {
+      solved: boolean;
+      unlockedClue?: { id: string };
+    };
+    expect(correct.status).toBe(200);
+    expect(correctBody.solved).toBe(true);
+    expect(correctBody.unlockedClue?.id).toBe("clue_micro_shear");
+    expect(JSON.stringify(correctBody)).not.toContain('"solution"');
+
+    const wrong = await post(solvePuzzle, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      attempt: "9999",
+    });
+    const wrongBody = await wrong.text();
+    expect(wrong.status).toBe(200);
+    expect(wrongBody).toContain('"solved":false');
+    expect(wrongBody).not.toContain("0214");
+  });
+
+  it("grades correct and wrong accusations and reveals truth only in the verdict", async () => {
+    const correct = await post(accuse, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      suspectId: "suspect_voss",
+      clueIds: ["clue_burnt_relay"],
+      motive: "He cut the cable to hide the audit.",
+    });
+    const correctBody = (await correct.json()) as {
+      verdict: { outcome: string; correctCulprit: boolean; hiddenTruth: { culpritId: string } };
+    };
+    expect(correct.status).toBe(200);
+    expect(correctBody.verdict).toMatchObject({
+      outcome: "solved",
+      correctCulprit: true,
+      hiddenTruth: { culpritId: "suspect_voss" },
+    });
+
+    const wrong = await post(accuse, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      suspectId: "suspect_lind",
+      clueIds: [],
+      motive: "She hid a tape.",
+    });
+    const wrongBody = (await wrong.json()) as { verdict: { outcome: string } };
+    expect(wrong.status).toBe(200);
+    expect(wrongBody.verdict.outcome).toBe("cold_case");
+  });
+
+  it("returns 503 when live mode has no API key", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    const response = await post(turn, {
+      caseId: "last-signal-deck-4",
+      ledger: baseLedger(),
+      action: "Continue",
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, code: "UPSTREAM_UNAVAILABLE" });
+  });
+});

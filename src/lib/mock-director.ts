@@ -6,6 +6,7 @@ import {
   type StageBeat,
 } from "./schema";
 import type { AccusationInput, DirectorTurnInput } from "./stepfun-prompts";
+import { gradeAccusation } from "./verdict";
 
 export function runMockTurn(
   blueprint: CaseBlueprint,
@@ -90,40 +91,7 @@ export function runMockAccusation(
   ledger: SessionLedger,
   accusation: AccusationInput,
 ): AccusationResult {
-  const correctCulprit = accusation.suspectId === blueprint.hiddenTruth.culpritId;
-  const supportingClueIds = accusation.clueIds.filter((clueId) =>
-    ledger.unlockedClueIds.includes(clueId),
-  );
-  const covered = blueprint.hiddenTruth.keyContradictions.filter(
-    (contradiction) =>
-      contradiction.suspectId === blueprint.hiddenTruth.culpritId &&
-      supportingClueIds.includes(contradiction.clueId),
-  );
-  const missed = blueprint.hiddenTruth.keyContradictions.filter(
-    (contradiction) => !covered.some((item) => item.id === contradiction.id),
-  );
-  const score = Math.min(
-    100,
-    (correctCulprit ? 60 : 15) +
-      Math.round((40 * covered.length) / blueprint.hiddenTruth.keyContradictions.length),
-  );
-  const outcome: AccusationResult["outcome"] =
-    correctCulprit && covered.length > 0 ? "solved" : correctCulprit || covered.length > 0 ? "partial" : "cold_case";
-
-  return {
-    outcome,
-    accusedSuspectId: accusation.suspectId,
-    culpritId: blueprint.hiddenTruth.culpritId,
-    correctCulprit,
-    score,
-    supportingClueIds,
-    coveredContradictionIds: covered.map((item) => item.id),
-    missedContradictionIds: missed.map((item) => item.id),
-    explanation: correctCulprit
-      ? `The evidence supports ${blueprint.suspects.find((suspect) => suspect.id === accusation.suspectId)?.name ?? "your accusation"}. ${blueprint.hiddenTruth.methodSummary}`
-      : `The trail leads instead to ${blueprint.suspects.find((suspect) => suspect.id === blueprint.hiddenTruth.culpritId)?.name ?? "another suspect"}. ${blueprint.hiddenTruth.methodSummary}`,
-    hiddenTruth: structuredClone(blueprint.hiddenTruth),
-  };
+  return gradeAccusation(blueprint, ledger, accusation);
 }
 
 export function runMockForge(premise: string): CaseBlueprint {
