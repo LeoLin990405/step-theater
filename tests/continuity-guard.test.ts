@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { getFlagshipCase } from "../src/cases";
+import { applyContinuityGuard } from "../src/lib/continuity-guard";
+import { createInitialLedger, type StageBeat } from "../src/lib/schema";
+
+function rawBeat(overrides: Partial<StageBeat> = {}): StageBeat {
+  return {
+    mood: "tension",
+    locationLabel: "Deck 4 service lift",
+    stageDirection: "The lift motor cools in the dark.",
+    speakerId: "suspect_voss",
+    speakerName: "Henrik Voss",
+    dialogue: "I told you, I never left the engine room.",
+    unlockedClueIds: [],
+    puzzleTriggered: false,
+    composureDeltas: [],
+    choices: [],
+    ...overrides,
+  };
+}
+
+describe("continuity guard", () => {
+  it("filters hallucinated IDs, coerces invalid speakers, clamps composure, and synthesizes choices", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_guard");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        speakerId: "suspect_ghost",
+        speakerName: "Ghost",
+        unlockedClueIds: ["clue_ghost", "clue_burnt_relay"],
+        composureDeltas: [
+          { suspectId: "suspect_voss", delta: -200 },
+          { suspectId: "suspect_ghost", delta: -10 },
+        ],
+      }),
+      "Press the engineer",
+    );
+
+    expect(result.sanitizedBeat.speakerId).toBe("narrator");
+    expect(result.sanitizedBeat.speakerName).toBe("Narrator");
+    expect(result.sanitizedBeat.unlockedClueIds).toEqual([]);
+    expect(result.sanitizedBeat.composureDeltas).toEqual([{ suspectId: "suspect_voss", delta: -35 }]);
+    expect(result.nextLedger.suspectComposure.suspect_voss).toBe(47);
+    expect(result.sanitizedBeat.choices.length).toBeGreaterThanOrEqual(2);
+    expect(result.nextLedger.turn).toBe(1);
+    expect(result.violations).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("speakerId"),
+        expect.stringContaining("unlockedClueIds"),
+        expect.stringContaining("composureDeltas"),
+      ]),
+    );
+  });
+
+  it("accepts a valid contradiction once and rejects its duplicate", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_contradiction");
+    const contradiction = {
+      contradictionId: "c1_voss_lift",
+      suspectId: "suspect_voss",
+      clueId: "clue_burnt_relay",
+      explanation: "The relay slip places Voss on Deck 4 at 02:11.",
+    };
+
+    const first = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ contradictionVerified: contradiction }),
+      "Present the burnt relay slip",
+      "clue_burnt_relay",
+    );
+    expect(first.sanitizedBeat.contradictionVerified).toEqual(contradiction);
+    expect(first.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
+
+    const duplicate = applyContinuityGuard(
+      blueprint,
+      first.nextLedger,
+      rawBeat({ contradictionVerified: contradiction }),
+      "Present it again",
+      "clue_burnt_relay",
+    );
+    expect(duplicate.sanitizedBeat.contradictionVerified).toBeUndefined();
+    expect(duplicate.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
+    expect(duplicate.violations.join(" ")).toContain("contradictionVerified");
+  });
+
+  it("rejects a contradiction whose clue is locked or unrelated", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_false_positive");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        contradictionVerified: {
+          contradictionId: "c2_voss_shear",
+          suspectId: "suspect_voss",
+          clueId: "clue_micro_shear",
+          explanation: "A clean cut proves the method.",
+        },
+      }),
+      "Present an irrelevant clue",
+      "clue_burnt_relay",
+    );
+
+    expect(result.sanitizedBeat.contradictionVerified).toBeUndefined();
+    expect(result.nextLedger.verifiedContradictionIds).toEqual([]);
+    expect(result.violations.join(" ")).toContain("contradictionVerified");
+  });
+
+  it("records valid statements without mutating the input ledger", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_statement");
+    const before = structuredClone(ledger);
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        recordedStatement: {
+          suspectId: "suspect_voss",
+          quote: "I was in the engine room until three.",
+        },
+      }),
+      "Ask about the engine room",
+    );
+
+    expect(ledger).toEqual(before);
+    expect(result.nextLedger.statements).toEqual([
+      {
+        turn: 1,
+        suspectId: "suspect_voss",
+        speakerName: "Henrik Voss",
+        quote: "I was in the engine room until three.",
+      },
+    ]);
+  });
+});

@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { FLAGSHIP_CASES, getFlagshipCase, listFlagshipSummaries } from "../src/cases";
+import {
+  CASE_BLUEPRINT_JSON_SCHEMA,
+  CaseBlueprintSchema,
+  PublicCaseViewSchema,
+  STAGE_BEAT_JSON_SCHEMA,
+  createInitialLedger,
+  projectPublicCase,
+} from "../src/lib/schema";
+
+describe("typed case schema and public projection", () => {
+  it("validates both flagship cases and their referential integrity", () => {
+    expect(FLAGSHIP_CASES).toHaveLength(2);
+
+    for (const blueprint of FLAGSHIP_CASES) {
+      expect(() => CaseBlueprintSchema.parse(blueprint)).not.toThrow();
+      expect(blueprint.suspects).toHaveLength(3);
+      expect(blueprint.clues.length).toBeGreaterThanOrEqual(5);
+      expect(blueprint.clues.length).toBeLessThanOrEqual(7);
+      expect(blueprint.hiddenTruth.keyContradictions).toHaveLength(2);
+    }
+  });
+
+  it("rejects dangling culprit and puzzle references", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const badCulprit = structuredClone(blueprint);
+    badCulprit.hiddenTruth.culpritId = "suspect_ghost";
+    expect(() => CaseBlueprintSchema.parse(badCulprit)).toThrow();
+
+    const badPuzzle = structuredClone(blueprint);
+    badPuzzle.puzzle.unlocksClueId = "clue_ghost";
+    expect(() => CaseBlueprintSchema.parse(badPuzzle)).toThrow();
+  });
+
+  it("never serializes server-only truth or locked clue summaries", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const publicView = projectPublicCase(blueprint);
+    const serialized = JSON.stringify(publicView);
+
+    expect(PublicCaseViewSchema.safeParse(publicView).success).toBe(true);
+    expect(serialized).not.toContain("hiddenTruth");
+    expect(serialized).not.toContain("secretTruth");
+    expect(serialized).not.toContain("culpritId");
+    expect(serialized).not.toContain("motive");
+    expect(serialized).not.toContain("solution");
+    expect(serialized).not.toContain("contradicts");
+
+    for (const clue of blueprint.clues.filter((item) => !item.startsUnlocked)) {
+      expect(serialized).not.toContain(clue.summary);
+    }
+
+    const withUnlocked = projectPublicCase(blueprint, ["clue_burnt_relay", "clue_micro_shear"]);
+    expect(withUnlocked.clues.map((clue) => clue.id)).toEqual(["clue_burnt_relay", "clue_micro_shear"]);
+    expect(JSON.stringify(withUnlocked)).not.toContain(blueprint.hiddenTruth.realMotive);
+  });
+
+  it("creates a deterministic initial ledger from public starting clues", () => {
+    const blueprint = getFlagshipCase("velvet-auction");
+    const ledger = createInitialLedger(blueprint, "session_test", "case_token");
+
+    expect(ledger).toMatchObject({
+      sessionId: "session_test",
+      caseId: blueprint.id,
+      caseToken: "case_token",
+      turn: 0,
+      puzzleSolved: false,
+      verifiedContradictionIds: [],
+      statements: [],
+    });
+    expect(ledger.unlockedClueIds).toEqual(
+      blueprint.clues.filter((clue) => clue.startsUnlocked).map((clue) => clue.id),
+    );
+    expect(ledger.suspectComposure).toEqual(
+      Object.fromEntries(blueprint.suspects.map((suspect) => [suspect.id, suspect.initialComposure])),
+    );
+    expect(ledger.history).toHaveLength(1);
+    expect(ledger.history[0]?.beat).toEqual(blueprint.openingScene);
+  });
+
+  it("lists only safe flagship summaries", () => {
+    const summaries = listFlagshipSummaries();
+    expect(summaries).toHaveLength(2);
+    expect(summaries[0]).toMatchObject({
+      id: "last-signal-deck-4",
+      title: "The Last Signal on Deck 4",
+      suspectCount: 3,
+    });
+    expect(JSON.stringify(summaries)).not.toContain("hiddenTruth");
+    expect(JSON.stringify(summaries)).not.toContain("secretTruth");
+  });
+
+  it("exports strict JSON Schemas with every property required", () => {
+    for (const schema of [STAGE_BEAT_JSON_SCHEMA, CASE_BLUEPRINT_JSON_SCHEMA]) {
+      expect(schema.additionalProperties).toBe(false);
+      expect(schema.required).toEqual(Object.keys(schema.properties as Record<string, unknown>));
+    }
+
+    const stageProperties = STAGE_BEAT_JSON_SCHEMA.properties as Record<string, { anyOf?: unknown[] }>;
+    expect(stageProperties.recordedStatement?.anyOf).toHaveLength(2);
+    expect(stageProperties.recordedStatement?.anyOf?.[1]).toEqual({ type: "null" });
+  });
+});

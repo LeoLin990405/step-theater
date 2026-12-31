@@ -75,17 +75,17 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
   - `src/lib/continuity-guard.ts`: `applyContinuityGuard(bp, ledger, rawBeat, playerAction, presentedClueId?) -> { sanitizedBeat, nextLedger, violations }`.
   - `src/cases/index.ts`: `FLAGSHIP_CASES`, `getFlagshipCase(id)`, `listFlagshipSummaries()`.
 
-- [ ] **Step 1: Write failing tests in `tests/schema-and-projection.test.ts`, `tests/sealed-token.test.ts`, and `tests/continuity-guard.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/schema-and-projection.test.ts`, `tests/sealed-token.test.ts`, and `tests/continuity-guard.test.ts`**
   - Cover Review Focus #1 (assert JSON stringified `projectPublicCase` never contains `secretTruth`, `hiddenTruth`, `culpritId`, `puzzle.solution`, or locked clue summaries).
   - Cover Review Focus #2 (hallucinated `clueId`, invalid `speakerId`, duplicate `contradictionId`, composure delta `-200` clamped to `-35` and composure `[0, 100]`, empty choices synthesized).
   - Cover Review Focus #4 (tampered ciphertext / invalid base64 / wrong secret throws `InvalidCaseTokenError`).
   - Validate both flagship cases pass `CaseBlueprintSchema.parse(...)` and every referenced `suspectId` / `clueId` in `hiddenTruth` and `puzzle` exists.
-- [ ] **Step 2: Run `pnpm test` to verify tests fail**
-- [ ] **Step 3: Implement `src/lib/schema.ts`, `src/lib/sealed-token.ts`, `src/lib/continuity-guard.ts`, and both flagship cases (`src/cases/last-signal-deck-4.ts`, `src/cases/velvet-auction.ts`, `src/cases/index.ts`)**
+- [x] **Step 2: Run `pnpm test` to verify tests fail**
+- [x] **Step 3: Implement `src/lib/schema.ts`, `src/lib/sealed-token.ts`, `src/lib/continuity-guard.ts`, and both flagship cases (`src/cases/last-signal-deck-4.ts`, `src/cases/velvet-auction.ts`, `src/cases/index.ts`)**
   - Author rich, atmospheric English prose matching `docs/DESIGN.md` Section 5 for both cases (3 distinct suspects, 6 clues each, 2 key contradictions, 1 solvable inline puzzle).
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test`**
   - Expected: All tests pass.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add typed state schema, sealed token, continuity guard, and 2 flagship cases"`
 
 ---
