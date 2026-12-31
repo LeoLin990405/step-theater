@@ -140,7 +140,7 @@ export const velvetAuction = CaseBlueprintSchema.parse({
     id: "puzzle_blackout_sequence",
     title: "Blackout Fuse-Box Sequence",
     prompt:
-      "Set the three breakers to 1–0–1 so the 21:08 vault circuit matches the emergency-power map.",
+      "Read the 21:08 Blackout Log and match its circuit states: Main ON, Vault OFF, East Corridor Emergency ON.",
     kind: "switch_board",
     solution: "101",
     hintClueId: "clue_blackout_log",

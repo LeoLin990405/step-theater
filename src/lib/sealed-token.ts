@@ -6,7 +6,17 @@ const TOKEN_VERSION = 1;
 const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
 const MIN_TOKEN_LENGTH = TOKEN_VERSION + IV_LENGTH + AUTH_TAG_LENGTH + 1;
-const ephemeralDevelopmentSecret = randomBytes(32);
+const EPHEMERAL_SECRET_KEY = Symbol.for("step-theater.ephemeral-development-secret");
+
+type GlobalSecretStore = typeof globalThis & {
+  [EPHEMERAL_SECRET_KEY]?: Buffer;
+};
+
+function getEphemeralDevelopmentSecret(): Buffer {
+  const store = globalThis as GlobalSecretStore;
+  store[EPHEMERAL_SECRET_KEY] ??= randomBytes(32);
+  return store[EPHEMERAL_SECRET_KEY];
+}
 
 export class InvalidCaseTokenError extends Error {
   readonly code = "INVALID_CASE_TOKEN";
@@ -20,7 +30,7 @@ export class InvalidCaseTokenError extends Error {
 function deriveKey(secret?: string): Buffer {
   const configuredSecret = secret?.trim() || getRuntimeConfig().secret;
   if (!configuredSecret) {
-    return ephemeralDevelopmentSecret;
+    return getEphemeralDevelopmentSecret();
   }
   if (/^[0-9a-f]{64}$/i.test(configuredSecret)) {
     return Buffer.from(configuredSecret, "hex");

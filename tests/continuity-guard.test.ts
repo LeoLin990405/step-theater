@@ -54,6 +54,49 @@ describe("continuity guard", () => {
     );
   });
 
+  it("never auto-unlocks a locked presented clue or records it in history", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_locked_present");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat(),
+      "Present the locked cutter photo",
+      "clue_micro_shear",
+    );
+
+    expect(result.nextLedger.unlockedClueIds).not.toContain("clue_micro_shear");
+    expect(result.nextLedger.history.at(-1)?.presentedClueId).toBeUndefined();
+    expect(result.violations).toContain("presentedClueId: clue clue_micro_shear is not unlocked");
+  });
+
+  it("reports every out-of-range composure delta that it clamps", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_composure_bounds");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        composureDeltas: [
+          { suspectId: "suspect_voss", delta: -200 },
+          { suspectId: "suspect_lind", delta: 99 },
+        ],
+      }),
+      "Press both suspects",
+    );
+
+    expect(result.sanitizedBeat.composureDeltas).toEqual([
+      { suspectId: "suspect_voss", delta: -35 },
+      { suspectId: "suspect_lind", delta: 15 },
+    ]);
+    expect(result.violations).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("suspect_voss delta -200 clamped to -35"),
+        expect.stringContaining("suspect_lind delta 99 clamped to 15"),
+      ]),
+    );
+  });
+
   it("accepts a valid contradiction once and rejects its duplicate", () => {
     const blueprint = getFlagshipCase("last-signal-deck-4");
     const ledger = createInitialLedger(blueprint, "session_contradiction");

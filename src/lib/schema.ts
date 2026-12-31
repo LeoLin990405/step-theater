@@ -95,8 +95,8 @@ export const StageBeatSchema = z.object({
       z.object({
         id: idSchema,
         label: z.string().trim().min(1).max(180),
-        targetSuspectId: idSchema.optional(),
-        suggestedClueId: idSchema.optional(),
+        targetSuspectId: optionalNullable(idSchema),
+        suggestedClueId: optionalNullable(idSchema),
       }),
     )
     .max(10),
@@ -282,14 +282,33 @@ export type Suspect = z.infer<typeof SuspectSchema>;
 export type InlinePuzzle = z.infer<typeof InlinePuzzleSchema>;
 export type HiddenTruth = z.infer<typeof HiddenTruthSchema>;
 type StageBeatInferred = z.infer<typeof StageBeatSchema>;
-export type StageBeat = Omit<StageBeatInferred, "recordedStatement" | "contradictionVerified"> & {
+type StageBeatChoiceInferred = StageBeatInferred["choices"][number];
+export type StageBeatChoice = Omit<
+  StageBeatChoiceInferred,
+  "targetSuspectId" | "suggestedClueId"
+> & {
+  targetSuspectId?: string;
+  suggestedClueId?: string;
+};
+export type StageBeat = Omit<
+  StageBeatInferred,
+  "recordedStatement" | "contradictionVerified" | "choices"
+> & {
   recordedStatement?: NonNullable<StageBeatInferred["recordedStatement"]>;
   contradictionVerified?: NonNullable<StageBeatInferred["contradictionVerified"]>;
+  choices: StageBeatChoice[];
 };
 export type CaseBlueprint = z.infer<typeof CaseBlueprintSchema>;
 export type PublicCaseView = z.infer<typeof PublicCaseViewSchema>;
 export type PublicCaseSummary = z.infer<typeof PublicCaseSummarySchema>;
-export type SessionLedger = z.infer<typeof SessionLedgerSchema>;
+type SessionLedgerInferred = z.infer<typeof SessionLedgerSchema>;
+export type SessionLedger = Omit<SessionLedgerInferred, "history"> & {
+  history: Array<
+    Omit<SessionLedgerInferred["history"][number], "beat"> & {
+      beat: StageBeat;
+    }
+  >;
+};
 export type AccusationResult = z.infer<typeof AccusationResultSchema>;
 
 export function projectPublicCase(
@@ -359,6 +378,18 @@ function isJsonSchemaObject(value: unknown): value is JsonSchemaObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function schemaAllowsNull(schema: unknown): boolean {
+  if (!isJsonSchemaObject(schema)) return false;
+  if (schema.type === "null" || schema.const === null) return true;
+  if (Array.isArray(schema.type) && schema.type.includes("null")) return true;
+  if (Array.isArray(schema.enum) && schema.enum.includes(null)) return true;
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const variants = schema[key];
+    if (Array.isArray(variants) && variants.some(schemaAllowsNull)) return true;
+  }
+  return false;
+}
+
 function makeStrictJsonSchema(schema: unknown): unknown {
   if (Array.isArray(schema)) {
     return schema.map(makeStrictJsonSchema);
@@ -368,6 +399,7 @@ function makeStrictJsonSchema(schema: unknown): unknown {
   }
 
   const result: JsonSchemaObject = { ...schema };
+  delete result.$schema;
   if (isJsonSchemaObject(schema.items)) {
     result.items = makeStrictJsonSchema(schema.items);
   }
@@ -387,7 +419,7 @@ function makeStrictJsonSchema(schema: unknown): unknown {
     const properties: JsonSchemaObject = {};
     for (const [key, propertySchema] of Object.entries(schema.properties)) {
       const strictProperty = makeStrictJsonSchema(propertySchema);
-      properties[key] = originallyRequired.has(key)
+      properties[key] = originallyRequired.has(key) || schemaAllowsNull(strictProperty)
         ? strictProperty
         : { anyOf: [strictProperty, { type: "null" }] };
     }

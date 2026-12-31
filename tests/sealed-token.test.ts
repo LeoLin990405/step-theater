@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getFlagshipCase } from "../src/cases";
 import { InvalidCaseTokenError, sealBlueprint, unsealBlueprint } from "../src/lib/sealed-token";
 
@@ -28,5 +28,18 @@ describe("AES-256-GCM sealed case token", () => {
     expect(() => unsealBlueprint("not!base64", SECRET)).toThrow(InvalidCaseTokenError);
     expect(() => unsealBlueprint(token.slice(0, 12), SECRET)).toThrow(InvalidCaseTokenError);
     expect(() => unsealBlueprint(token, "wrong-secret")).toThrow(InvalidCaseTokenError);
+  });
+
+  it("shares the ephemeral development secret across module bundle instances", async () => {
+    vi.stubEnv("STEP_THEATER_SECRET", "");
+    vi.resetModules();
+    const firstBundle = await import("../src/lib/sealed-token");
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const token = firstBundle.sealBlueprint(blueprint);
+
+    vi.resetModules();
+    const secondBundle = await import("../src/lib/sealed-token");
+    expect(secondBundle.unsealBlueprint(token)).toEqual(blueprint);
+    vi.unstubAllEnvs();
   });
 });

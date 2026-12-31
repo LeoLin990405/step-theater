@@ -5,6 +5,7 @@ import {
   CaseBlueprintSchema,
   PublicCaseViewSchema,
   STAGE_BEAT_JSON_SCHEMA,
+  StageBeatSchema,
   createInitialLedger,
   projectPublicCase,
 } from "../src/lib/schema";
@@ -99,5 +100,59 @@ describe("typed case schema and public projection", () => {
     const stageProperties = STAGE_BEAT_JSON_SCHEMA.properties as Record<string, { anyOf?: unknown[] }>;
     expect(stageProperties.recordedStatement?.anyOf).toHaveLength(2);
     expect(stageProperties.recordedStatement?.anyOf?.[1]).toEqual({ type: "null" });
+  });
+
+  it("accepts strict-mode null optionals without duplicate null anyOf wrappers", () => {
+    const parsed = StageBeatSchema.parse({
+      mood: "tension",
+      locationLabel: "Deck 4 service lift",
+      stageDirection: "The lift motor cools in the dark.",
+      speakerId: "suspect_voss",
+      speakerName: "Henrik Voss",
+      dialogue: "I never left the engine room.",
+      recordedStatement: null,
+      unlockedClueIds: [],
+      puzzleTriggered: false,
+      contradictionVerified: null,
+      composureDeltas: [],
+      choices: [
+        {
+          id: "ask_lind",
+          label: "Question Dr. Lind",
+          targetSuspectId: null,
+          suggestedClueId: null,
+        },
+      ],
+    });
+
+    expect(parsed.recordedStatement).toBeUndefined();
+    expect(parsed.contradictionVerified).toBeUndefined();
+    expect(parsed.choices[0]?.targetSuspectId).toBeUndefined();
+    expect(parsed.choices[0]?.suggestedClueId).toBeUndefined();
+    expect(STAGE_BEAT_JSON_SCHEMA).not.toHaveProperty("$schema");
+
+    const properties = STAGE_BEAT_JSON_SCHEMA.properties as Record<
+      string,
+      { anyOf?: Array<Record<string, unknown>> }
+    >;
+    const choiceProperties = (
+      properties.choices as { items: { properties: Record<string, { anyOf?: unknown[] }> } }
+    ).items.properties;
+    for (const property of [
+      properties.recordedStatement,
+      properties.contradictionVerified,
+      choiceProperties.targetSuspectId,
+      choiceProperties.suggestedClueId,
+    ]) {
+      expect(property?.anyOf).toHaveLength(2);
+      expect(property?.anyOf?.[1]).toEqual({ type: "null" });
+      expect(property?.anyOf?.[0]).not.toHaveProperty("anyOf");
+    }
+  });
+
+  it("does not print the Velvet Auction switch solution in the puzzle prompt", () => {
+    const blueprint = getFlagshipCase("velvet-auction");
+    expect(blueprint.puzzle.prompt).not.toContain("1–0–1");
+    expect(blueprint.puzzle.prompt).toContain("21:08 Blackout Log");
   });
 });

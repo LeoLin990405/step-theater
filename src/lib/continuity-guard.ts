@@ -30,7 +30,7 @@ export function applyContinuityGuard(
   }
 
   const violations: string[] = [];
-  const sanitizedBeat = structuredClone(parsed.data);
+  const sanitizedBeat: StageBeat = structuredClone(parsed.data);
   const nextLedger: SessionLedger = {
     ...ledger,
     unlockedClueIds: [...ledger.unlockedClueIds],
@@ -45,6 +45,7 @@ export function applyContinuityGuard(
   const suspectById = new Map(blueprint.suspects.map((suspect) => [suspect.id, suspect]));
   const unlockedClueIds = new Set(ledger.unlockedClueIds);
   const newlyUnlocked: string[] = [];
+  let acceptedPresentedClueId: string | undefined;
 
   for (const clueId of sanitizedBeat.unlockedClueIds) {
     if (!clueIds.has(clueId)) {
@@ -63,8 +64,9 @@ export function applyContinuityGuard(
     if (!clueIds.has(presentedClueId)) {
       violations.push(`presentedClueId: unknown clue ${presentedClueId}`);
     } else if (!unlockedClueIds.has(presentedClueId)) {
-      unlockedClueIds.add(presentedClueId);
-      newlyUnlocked.push(presentedClueId);
+      violations.push(`presentedClueId: clue ${presentedClueId} is not unlocked`);
+    } else {
+      acceptedPresentedClueId = presentedClueId;
     }
   }
   sanitizedBeat.unlockedClueIds = newlyUnlocked;
@@ -124,6 +126,11 @@ export function applyContinuityGuard(
       continue;
     }
     const delta = clamp(Math.round(rawDelta.delta), -35, 15);
+    if (rawDelta.delta < -35 || rawDelta.delta > 15) {
+      violations.push(
+        `composureDeltas: suspect ${rawDelta.suspectId} delta ${rawDelta.delta} clamped to ${delta}`,
+      );
+    }
     const current =
       nextLedger.suspectComposure[rawDelta.suspectId] ??
       suspectById.get(rawDelta.suspectId)?.initialComposure ??
@@ -190,7 +197,7 @@ export function applyContinuityGuard(
   nextLedger.history.push({
     turn: nextTurn,
     playerAction,
-    ...(presentedClueId && clueIds.has(presentedClueId) ? { presentedClueId } : {}),
+    ...(acceptedPresentedClueId ? { presentedClueId: acceptedPresentedClueId } : {}),
     beat: sanitizedBeat,
   });
 
