@@ -192,16 +192,16 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
 - Consumes: `POST /api/director/turn`, `POST /api/puzzle/solve`, `POST /api/director/accuse`, `src/lib/storage.ts`, `src/lib/stage-audio.ts`.
 - Produces: Complete playable theater experience at `/play/[sessionId]`.
 
-- [ ] **Step 1: Implement `src/lib/stage-audio.ts` (Web Audio synthesizer respecting mute + `prefers-reduced-motion`)**
-- [ ] **Step 2: Implement `StageViewport.tsx`, `EvidenceLedger.tsx`, `InlinePuzzleCard.tsx`, `AccusationModal.tsx`, and `VerdictPlaybill.tsx`**
+- [x] **Step 1: Implement `src/lib/stage-audio.ts` (Web Audio synthesizer respecting mute + `prefers-reduced-motion`)**
+- [x] **Step 2: Implement `StageViewport.tsx`, `EvidenceLedger.tsx`, `InlinePuzzleCard.tsx`, `AccusationModal.tsx`, and `VerdictPlaybill.tsx`**
   - Enforce `docs/DESIGN.md` typography (`Fraunces` playscript <= 66ch, `IBM Plex Sans` controls, `IBM Plex Mono` timestamps/dials).
   - Ensure single orchestrated Contradiction Flash (`280ms` crimson wax-seal) when `beat.contradictionVerified` fires.
   - Ensure full keyboard accessibility (focus rings, Escape closes modal, Enter submits action).
-- [ ] **Step 3: Assemble `StageShell.tsx` and `/play/[sessionId]/page.tsx`**
+- [x] **Step 3: Assemble `StageShell.tsx` and `/play/[sessionId]/page.tsx`**
   - Include recoverable error banner if `/api/director/turn` returns `retryable: true` without losing user's typed input or ledger state.
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build`**
   - Expected: Clean build and passing tests.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: implement live stage, evidence ledger, contradiction flash, puzzles, and verdict curtain"`
 
 ---

@@ -1,0 +1,139 @@
+"use client";
+
+import { useState } from "react";
+import type { PublicCaseView, SessionLedger } from "../lib/schema";
+
+interface EvidenceLedgerProps {
+  caseView: PublicCaseView;
+  ledger: SessionLedger;
+  selectedClueId?: string;
+  onSelectClue: (clueId: string) => void;
+  unreadCount?: number;
+}
+
+export function EvidenceLedger({
+  caseView,
+  ledger,
+  selectedClueId,
+  onSelectClue,
+  unreadCount = 0,
+}: EvidenceLedgerProps) {
+  const [tab, setTab] = useState<"clues" | "statements">("clues");
+  const verified = ledger.history.flatMap((entry) =>
+    entry.beat.contradictionVerified ? [entry.beat.contradictionVerified] : [],
+  );
+  const uniqueVerified = [...new Map(verified.map((item) => [item.contradictionId, item])).values()];
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-stage-ink">
+      <div className="flex items-center justify-between border-b border-stage-line px-4 py-4 sm:px-5">
+        <h2 className="font-serif text-2xl text-stage-chalk">Evidence ledger</h2>
+        {unreadCount > 0 && (
+          <span className="border border-amber-spot px-2 py-0.5 font-mono text-xs text-amber-spot">
+            {unreadCount} new
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 border-b border-stage-line" role="tablist" aria-label="Ledger view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "clues"}
+          onClick={() => setTab("clues")}
+          className={`border-b-2 px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-spot ${
+            tab === "clues" ? "border-amber-spot text-stage-chalk" : "border-transparent text-muted-chalk"
+          }`}
+        >
+          Clues ({caseView.clues.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "statements"}
+          onClick={() => setTab("statements")}
+          className={`border-b-2 px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-spot ${
+            tab === "statements" ? "border-amber-spot text-stage-chalk" : "border-transparent text-muted-chalk"
+          }`}
+        >
+          Statements ({ledger.statements.length})
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+        {tab === "clues" ? (
+          <div className="space-y-4">
+            {caseView.clues.map((clue, index) => {
+              const selected = selectedClueId === clue.id;
+              return (
+                <button
+                  key={clue.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onSelectClue(clue.id)}
+                  className={`clue-slip group block w-full border p-4 text-left transition-[box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-spot ${
+                    selected
+                      ? "border-amber-spot shadow-[0_0_0_2px_var(--amber-spot),0_14px_28px_rgba(0,0,0,.28)]"
+                      : "border-dossier-ink/25 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(0,0,0,.24)]"
+                  }`}
+                  style={{ transform: selected ? undefined : `rotate(${index % 2 === 0 ? -0.35 : 0.3}deg)` }}
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="font-serif text-xl leading-tight text-dossier-ink">{clue.title}</span>
+                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-dossier-ink/40" aria-hidden="true" />
+                  </span>
+                  <span className="mt-3 block text-sm leading-relaxed text-dossier-ink/85">{clue.summary}</span>
+                  <span className="mt-4 block font-mono text-[11px] text-dossier-ink/60">{clue.location}</span>
+                  <span className="mt-3 block text-xs font-semibold text-dossier-ink">
+                    {selected ? "Ready to present" : "Select to present"}
+                  </span>
+                </button>
+              );
+            })}
+            {caseView.clues.length === 0 && (
+              <p className="text-sm text-muted-chalk">No clues have been uncovered yet.</p>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {ledger.statements.map((statement, index) => (
+              <div key={`${statement.turn}-${statement.suspectId}-${index}`} className="border-l border-stage-line pl-4">
+                <div className="flex items-center justify-between gap-3 text-xs text-muted-chalk">
+                  <span>{statement.speakerName}</span>
+                  <span className="font-mono">Turn {String(statement.turn).padStart(2, "0")}</span>
+                </div>
+                <p className="mt-2 font-serif text-lg leading-relaxed text-stage-chalk">“{statement.quote}”</p>
+              </div>
+            ))}
+            {ledger.statements.length === 0 && (
+              <p className="text-sm text-muted-chalk">No suspect statements have been pinned yet.</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-stage-line bg-stage-surface p-4 sm:p-5">
+        <h3 className="text-sm font-semibold text-stage-chalk">
+          Contradictions found: {uniqueVerified.length}
+        </h3>
+        <div className="mt-3 space-y-2">
+          {uniqueVerified.map((item) => {
+            const suspect = caseView.suspects.find((candidate) => candidate.id === item.suspectId);
+            const clue = caseView.clues.find((candidate) => candidate.id === item.clueId);
+            return (
+              <div key={item.contradictionId} className="border-l-2 border-crimson-seal pl-3 text-sm">
+                <p className="text-stage-chalk">
+                  {suspect?.name ?? "Suspect"} vs. {clue?.title ?? "uncovered clue"}
+                </p>
+                <p className="mt-1 leading-relaxed text-muted-chalk">{item.explanation}</p>
+              </div>
+            );
+          })}
+          {uniqueVerified.length === 0 && (
+            <p className="text-sm text-muted-chalk">Present the right clue to expose a lie.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
