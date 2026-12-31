@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FLAGSHIP_CASES, getFlagshipCase, listFlagshipSummaries } from "../src/cases";
 import {
+  ACCUSATION_EPILOGUE_JSON_SCHEMA,
   CASE_BLUEPRINT_JSON_SCHEMA,
+  AccusationEpilogueSchema,
   CaseBlueprintSchema,
   PublicCaseViewSchema,
   STAGE_BEAT_JSON_SCHEMA,
@@ -154,5 +156,19 @@ describe("typed case schema and public projection", () => {
     const blueprint = getFlagshipCase("velvet-auction");
     expect(blueprint.puzzle.prompt).not.toContain("1–0–1");
     expect(blueprint.puzzle.prompt).toContain("21:08 Blackout Log");
+  });
+
+  it("uses a lightweight strict schema for the accusation epilogue", () => {
+    expect(AccusationEpilogueSchema.parse({ explanation: "The curtain falls." })).toEqual({
+      explanation: "The curtain falls.",
+    });
+    expect(ACCUSATION_EPILOGUE_JSON_SCHEMA).toMatchObject({
+      additionalProperties: false,
+      required: ["explanation"],
+    });
+    expect(ACCUSATION_EPILOGUE_JSON_SCHEMA).not.toHaveProperty("$schema");
+    expect(Object.keys(ACCUSATION_EPILOGUE_JSON_SCHEMA.properties as Record<string, unknown>)).toEqual([
+      "explanation",
+    ]);
   });
 });

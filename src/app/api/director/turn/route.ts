@@ -4,7 +4,12 @@ import { getRuntimeConfig } from "../../../../lib/config";
 import { applyContinuityGuard } from "../../../../lib/continuity-guard";
 import { runMockTurn } from "../../../../lib/mock-director";
 import { resolveCase } from "../../../../lib/resolve-case";
-import { STAGE_BEAT_JSON_SCHEMA, StageBeatSchema, type StageBeat } from "../../../../lib/schema";
+import {
+  STAGE_BEAT_JSON_SCHEMA,
+  StageBeatSchema,
+  projectPublicCase,
+  type StageBeat,
+} from "../../../../lib/schema";
 import { callStep5Structured } from "../../../../lib/stepfun-client";
 import { buildTurnMessages } from "../../../../lib/stepfun-prompts";
 
@@ -74,6 +79,7 @@ export async function POST(request: Request) {
       ok: true,
       beat: guarded.sanitizedBeat,
       nextLedger: guarded.nextLedger,
+      clues: projectPublicCase(blueprint, guarded.nextLedger.unlockedClueIds).clues,
       meta: {
         engine,
         repaired,

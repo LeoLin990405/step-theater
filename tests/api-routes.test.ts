@@ -143,6 +143,7 @@ describe("Step Theater API routes", () => {
       beat: { contradictionVerified?: { contradictionId: string } };
       nextLedger: { verifiedContradictionIds: string[] };
       meta: { engine: string; violations: string[] };
+      clues: Array<{ id: string; title: string; summary: string; location: string }>;
     };
     const serialized = JSON.stringify(body);
 
@@ -151,9 +152,21 @@ describe("Step Theater API routes", () => {
     expect(body.meta.engine).toBe("mock");
     expect(body.beat.contradictionVerified?.contradictionId).toBe("c1_voss_lift");
     expect(body.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
+    expect(body.clues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "clue_ballast_log",
+          title: "Rewritten Ballast Log",
+          summary: expect.any(String),
+          location: "Engine room chart table",
+        }),
+      ]),
+    );
+    expect(body.clues.map((clue) => clue.id)).not.toContain("clue_micro_shear");
     expect(serialized).not.toContain("hiddenTruth");
     expect(serialized).not.toContain("secretTruth");
     expect(serialized).not.toContain("culpritId");
+    expect(serialized).not.toContain("contradicts");
   });
 
   it("verifies puzzle answers exactly and never leaks the solution", async () => {

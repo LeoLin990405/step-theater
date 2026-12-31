@@ -115,6 +115,10 @@ export const AccusationResultSchema = z.object({
   hiddenTruth: HiddenTruthSchema,
 });
 
+export const AccusationEpilogueSchema = z.object({
+  explanation: z.string().trim().min(1).max(1600),
+});
+
 export const CaseBlueprintSchema = z
   .object({
     id: idSchema,
@@ -441,4 +445,8 @@ export const CASE_BLUEPRINT_JSON_SCHEMA = makeStrictJsonSchema(
 
 export const ACCUSATION_RESULT_JSON_SCHEMA = makeStrictJsonSchema(
   z.toJSONSchema(AccusationResultSchema, { target: "draft-7", io: "input" }),
+) as JsonSchemaObject;
+
+export const ACCUSATION_EPILOGUE_JSON_SCHEMA = makeStrictJsonSchema(
+  z.toJSONSchema(AccusationEpilogueSchema, { target: "draft-7", io: "input" }),
 ) as JsonSchemaObject;

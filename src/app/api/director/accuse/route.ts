@@ -2,7 +2,10 @@ import { AccusationRequestSchema } from "../../../../lib/api-schemas";
 import { ApiError, handleApiError, jsonResponse, parseRequest, readJson } from "../../../../lib/api-utils";
 import { getRuntimeConfig } from "../../../../lib/config";
 import { resolveCase } from "../../../../lib/resolve-case";
-import { ACCUSATION_RESULT_JSON_SCHEMA, AccusationResultSchema } from "../../../../lib/schema";
+import {
+  ACCUSATION_EPILOGUE_JSON_SCHEMA,
+  AccusationEpilogueSchema,
+} from "../../../../lib/schema";
 import { callStep5Structured } from "../../../../lib/stepfun-client";
 import { buildAccusationMessages } from "../../../../lib/stepfun-prompts";
 import { gradeAccusation } from "../../../../lib/verdict";
@@ -34,9 +37,9 @@ export async function POST(request: Request) {
         throw new ApiError("UPSTREAM_UNAVAILABLE", "STEPFUN_API_KEY is not configured", 503, true);
       }
       const result = await callStep5Structured({
-        schema: AccusationResultSchema,
-        jsonSchemaName: "accusation_result",
-        jsonSchema: ACCUSATION_RESULT_JSON_SCHEMA,
+        schema: AccusationEpilogueSchema,
+        jsonSchemaName: "accusation_epilogue",
+        jsonSchema: ACCUSATION_EPILOGUE_JSON_SCHEMA,
         messages: buildAccusationMessages(blueprint, input.ledger, {
           suspectId: input.suspectId,
           clueIds: input.clueIds,
