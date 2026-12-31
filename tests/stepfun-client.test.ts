@@ -1,0 +1,167 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  STAGE_BEAT_JSON_SCHEMA,
+  StageBeatSchema,
+  type StageBeat,
+} from "../src/lib/schema";
+import {
+  Step5SchemaError,
+  Step5UpstreamError,
+  callStep5Structured,
+} from "../src/lib/stepfun-client";
+
+const validBeat: StageBeat = {
+  mood: "tension",
+  locationLabel: "Deck 4 service lift",
+  stageDirection: "The lift motor cools in the dark.",
+  speakerId: "suspect_voss",
+  speakerName: "Henrik Voss",
+  dialogue: "I told you, I never left the engine room.",
+  unlockedClueIds: [],
+  puzzleTriggered: false,
+  composureDeltas: [{ suspectId: "suspect_voss", delta: -10 }],
+  choices: [
+    { id: "ask_lind", label: "Question Dr. Lind", targetSuspectId: "suspect_lind" },
+    { id: "ask_ruiz", label: "Question Ruiz", targetSuspectId: "suspect_ruiz" },
+  ],
+};
+
+function completion(content: string): Response {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content } }],
+      usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
+function options(fetchImpl: typeof fetch) {
+  return {
+    schema: StageBeatSchema,
+    jsonSchemaName: "stage_beat",
+    jsonSchema: STAGE_BEAT_JSON_SCHEMA,
+    messages: [{ role: "user" as const, content: "Direct the next turn." }],
+    temperature: 0.4,
+    fetchImpl,
+    config: {
+      apiKey: "test-key",
+      baseUrl: "https://api.stepfun.test/v1",
+      model: "step-5",
+      secret: undefined,
+      allowMock: false,
+      mode: "live" as const,
+    },
+  };
+}
+
+describe("Step 5 structured-output client", () => {
+  it("accepts a valid first-pass json_schema response without repair", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(completion(JSON.stringify(validBeat)));
+    const result = await callStep5Structured(options(fetchImpl));
+
+    expect(result.data).toEqual(validBeat);
+    expect(result.repaired).toBe(false);
+    expect(result.usage).toEqual({ promptTokens: 120, completionTokens: 80, totalTokens: 200 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    const init = fetchImpl.mock.calls[0]?.[1];
+    const body = JSON.parse(String(init?.body)) as {
+      response_format: { type: string; json_schema?: { strict?: boolean } };
+    };
+    expect(body.response_format.type).toBe("json_schema");
+    expect(body.response_format.json_schema?.strict).toBe(true);
+  });
+
+  it("repairs markdown-fenced JSON exactly once", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(completion(`\`\`\`json\n${JSON.stringify(validBeat)}\n\`\`\``))
+      .mockResolvedValueOnce(completion(JSON.stringify(validBeat)));
+    const result = await callStep5Structured(options(fetchImpl));
+
+    expect(result.repaired).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const secondBody = JSON.parse(String(fetchImpl.mock.calls[1]?.[1]?.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(secondBody.messages.at(-1)?.content).toContain("raw JSON");
+  });
+
+  it("includes the exact Zod path in a schema repair retry", async () => {
+    const invalid = { ...validBeat, dialogue: 123 };
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(completion(JSON.stringify(invalid)))
+      .mockResolvedValueOnce(completion(JSON.stringify(validBeat)));
+    const result = await callStep5Structured(options(fetchImpl));
+
+    expect(result.repaired).toBe(true);
+    const secondBody = JSON.parse(String(fetchImpl.mock.calls[1]?.[1]?.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(secondBody.messages.at(-1)?.content).toContain("dialogue");
+  });
+
+  it("repairs a non-textual choice instead of escaping the retry loop", async () => {
+    const invalidEnvelope = new Response(
+      JSON.stringify({ choices: [{ message: { content: 123 } }] }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(invalidEnvelope)
+      .mockResolvedValueOnce(completion(JSON.stringify(validBeat)));
+    const result = await callStep5Structured(options(fetchImpl));
+
+    expect(result.repaired).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back once to json_object when json_schema is rejected", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: { message: "response_format json_schema is unsupported" } }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(completion(JSON.stringify(validBeat)));
+    const result = await callStep5Structured(options(fetchImpl));
+
+    expect(result.repaired).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const secondBody = JSON.parse(String(fetchImpl.mock.calls[1]?.[1]?.body)) as {
+      response_format: { type: string };
+      messages: Array<{ content: string }>;
+    };
+    expect(secondBody.response_format.type).toBe("json_object");
+    expect(secondBody.messages.at(-1)?.content).toContain("JSON Schema");
+  });
+
+  it("returns a typed schema error after a double failure", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() => Promise.resolve(completion("not json")));
+
+    await expect(callStep5Structured(options(fetchImpl))).rejects.toBeInstanceOf(Step5SchemaError);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns a typed retryable upstream error for rate limits", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    await expect(callStep5Structured(options(fetchImpl))).rejects.toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_UNAVAILABLE",
+      retryable: true,
+    });
+    expect(Step5UpstreamError).toBeDefined();
+  });
+});

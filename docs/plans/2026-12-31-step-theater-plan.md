@@ -107,18 +107,18 @@ The 5 highest-risk failure modes implied by the spec that MUST be pinned by auto
   - `src/lib/stepfun-prompts.ts`: `buildTurnMessages(bp, ledger, input)`, `buildAccusationMessages(bp, ledger, accusation)`, `buildForgeMessages(premise)`.
   - `src/lib/mock-director.ts`: `runMockTurn(bp, ledger, input)`, `runMockAccusation(bp, ledger, accusation)`, `runMockForge(premise)` (deterministic offline engine for CI tests and mock demo mode).
 
-- [ ] **Step 1: Write failing tests in `tests/stepfun-client.test.ts` and `tests/mock-director.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/stepfun-client.test.ts` and `tests/mock-director.test.ts`**
   - Cover Review Focus #3 using an injected mock `fetchImpl`:
     - Valid first-pass `json_schema` response succeeds with `repaired: false`.
     - Malformed/fenced JSON triggers exactly 1 repair retry with Zod error message and succeeds with `repaired: true`.
     - HTTP 400 `response_format` error falls back once to `json_object`.
     - Double failure returns typed `Step5SchemaError` without throwing unhandled exceptions.
   - Test `runMockTurn` detects real contradictions when matching suspect + clue are presented and does NOT fire false positives on unrelated clues.
-- [ ] **Step 2: Run `pnpm test` to verify tests fail**
-- [ ] **Step 3: Implement `config.ts`, `stepfun-prompts.ts`, `stepfun-client.ts`, and `mock-director.ts`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test`**
+- [x] **Step 2: Run `pnpm test` to verify tests fail**
+- [x] **Step 3: Implement `config.ts`, `stepfun-prompts.ts`, `stepfun-client.ts`, and `mock-director.ts`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test`**
   - Expected: All tests pass offline.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add Step 5 structured-output client with 3-layer guard and offline mock director"`
 
 ---
