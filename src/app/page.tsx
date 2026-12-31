@@ -87,13 +87,13 @@ export default function HomePage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
-        <section className="mb-8 grid gap-6 lg:grid-cols-[1.1fr_.9fr] lg:items-end">
+      <div className="mx-auto max-w-7xl px-5 py-6 sm:px-8 sm:py-8">
+        <section className="mb-6 grid gap-4 lg:grid-cols-[1.1fr_.9fr] lg:items-end">
           <div>
-            <h1 className="max-w-3xl font-serif text-4xl leading-[1.08] sm:text-6xl">
+            <h1 className="max-w-3xl font-serif text-4xl leading-[1.08] sm:text-5xl">
               Every clue is a cue.
             </h1>
-            <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted-chalk sm:text-lg">
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-chalk sm:text-lg">
               Step into a living noir dossier. Question the cast, present evidence, and let Step 5
               direct the consequences in real time.
             </p>
@@ -112,8 +112,8 @@ export default function HomePage() {
 
         {loading ? (
           <div className="grid gap-6 md:grid-cols-2" aria-label="Loading playbills">
-            <div className="aspect-[5/6] animate-pulse border border-stage-line bg-stage-surface" />
-            <div className="aspect-[5/6] animate-pulse border border-stage-line bg-stage-surface" />
+            <div className="aspect-[16/10] max-h-[220px] animate-pulse border border-stage-line bg-stage-surface" />
+            <div className="aspect-[16/10] max-h-[220px] animate-pulse border border-stage-line bg-stage-surface" />
           </div>
         ) : (
           <section aria-label="Featured cases" className="grid gap-7 md:grid-cols-2">
@@ -123,9 +123,9 @@ export default function HomePage() {
                   theme={summary.theme}
                   title={summary.title}
                   subtitle={summary.subtitle}
-                  className="aspect-[5/6] w-full"
+                  className="w-full"
                 />
-                <div className="border-t border-stage-line p-5 sm:p-6">
+                <div className="border-t border-stage-line p-4 sm:p-5">
                   <h2 className="font-serif text-3xl leading-tight text-stage-chalk">{summary.title}</h2>
                   <p className="mt-2 text-sm text-muted-chalk">{summary.subtitle}</p>
                   <p className="mt-4 text-sm text-muted-chalk">
@@ -135,7 +135,7 @@ export default function HomePage() {
                     type="button"
                     onClick={() => enterCase(summary)}
                     disabled={openingId === summary.id}
-                    className="mt-6 w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                    className="mt-4 w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
                   >
                     {openingId === summary.id ? "Raising the curtain..." : "Enter Stage"}
                   </button>

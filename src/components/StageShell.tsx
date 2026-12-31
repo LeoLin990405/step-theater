@@ -9,7 +9,7 @@ import { StageViewport } from "./StageViewport";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
-import { createStoredSession, saveSession, type StoredSession } from "../lib/storage";
+import { createReplaySession, saveSession, type StoredSession } from "../lib/storage";
 import type { AccusationInput } from "../lib/stepfun-prompts";
 
 type PublicClue = PublicCaseView["clues"][number];
@@ -108,8 +108,13 @@ export function StageShell({ session }: { session: StoredSession }) {
   function showContradiction(contradiction: NonNullable<StageBeat["contradictionVerified"]>) {
     setFlash(contradiction);
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = setTimeout(() => setFlash(null), 1400);
+    flashTimerRef.current = setTimeout(() => setFlash(null), 4500);
     ensureAudio()?.playContradictionStinger();
+  }
+
+  function dismissContradiction() {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    setFlash(null);
   }
 
   async function submitAction() {
@@ -121,6 +126,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       return;
     }
 
+    dismissContradiction();
     setLoading(true);
     setError(null);
     setErrorRetryable(false);
@@ -225,7 +231,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   function replay() {
-    const fresh = createStoredSession(session.caseView, session.caseToken);
+    const fresh = createReplaySession(caseView, session.caseToken);
     if (saveSession(fresh)) router.push(`/play/${fresh.sessionId}`);
   }
 
@@ -274,13 +280,15 @@ export function StageShell({ session }: { session: StoredSession }) {
         </div>
       </header>
 
-      <main className="grid lg:h-[calc(100dvh-73px)] lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
-        <section className="min-w-0 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+      <main className="grid lg:h-[calc(100dvh-74px)] lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
+        <section className="flex min-h-0 min-w-0 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <StageViewport
             beat={currentBeat}
             suspects={caseView.suspects}
             composure={ledger.suspectComposure}
             contradictionFlash={flash}
+            onDismissContradiction={dismissContradiction}
           />
 
           {currentBeat.puzzleTriggered && !ledger.puzzleSolved && (
@@ -322,12 +330,13 @@ export function StageShell({ session }: { session: StoredSession }) {
             </div>
           )}
 
+          </div>
           <form
             onSubmit={(event: FormEvent) => {
               event.preventDefault();
               void submitAction();
             }}
-            className="sticky bottom-0 mt-6 border border-stage-line bg-stage-ink/95 p-4 backdrop-blur"
+            className="shrink-0 border-t border-stage-line bg-stage-surface p-4"
           >
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="target-suspect" className="text-sm text-muted-chalk">

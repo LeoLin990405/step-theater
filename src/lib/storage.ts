@@ -88,6 +88,14 @@ export function createStoredSession(caseView: PublicCaseView, caseToken?: string
   };
 }
 
+export function createReplaySession(caseView: PublicCaseView, caseToken?: string): StoredSession {
+  const replayCaseView = {
+    ...caseView,
+    clues: caseView.clues.filter((clue) => clue.startsUnlocked),
+  };
+  return createStoredSession(replayCaseView, caseToken);
+}
+
 export function saveSession(session: StoredSession, storage?: SessionStorage): boolean {
   const target = resolveStorage(storage);
   if (!target) return false;

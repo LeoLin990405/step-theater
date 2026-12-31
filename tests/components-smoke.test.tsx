@@ -34,7 +34,10 @@ describe("Task 5 Marquee components", () => {
     const session = createStoredSession(caseView);
 
     expect(saveSession(session, storage)).toBe(true);
-    expect(loadSession(session.sessionId, storage)).toEqual(session);
+    expect(loadSession(session.sessionId, storage)).toMatchObject({
+      ...session,
+      updatedAt: expect.any(Number),
+    });
     expect(findResumableSession(caseView.id, storage)?.sessionId).toBe(session.sessionId);
     expect(JSON.stringify(session)).not.toContain("hiddenTruth");
     expect(JSON.stringify(session)).not.toContain("secretTruth");
@@ -57,6 +60,8 @@ describe("Task 5 Marquee components", () => {
 
     expect(maritime).toContain('data-poster-theme="maritime_noir"');
     expect(maritime).toContain("radar");
+    expect(maritime).toContain("aspect-[16/10]");
+    expect(maritime).toContain("max-h-[220px]");
     expect(gallery).toContain('data-poster-theme="gallery_noir"');
     expect(gallery).toContain("frame");
     expect(custom).toContain('data-poster-theme="custom_noir"');

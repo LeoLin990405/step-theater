@@ -21,11 +21,12 @@ export function PlaybillPoster({ theme, title, subtitle, className = "" }: Playb
 
   return (
     <div
-      className={`relative isolate overflow-hidden border border-stage-line bg-stage-surface ${className}`}
+      className={`relative isolate aspect-[16/10] max-h-[220px] w-full overflow-hidden border border-stage-line bg-stage-surface ${className}`}
       data-poster-theme={theme}
     >
       <svg
         viewBox="0 0 600 720"
+        preserveAspectRatio="xMidYMid slice"
         role="img"
         aria-label={`${title} playbill artwork`}
         className="h-full w-full"

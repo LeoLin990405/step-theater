@@ -5,6 +5,7 @@ interface StageViewportProps {
   suspects: PublicCaseView["suspects"];
   composure: Record<string, number>;
   contradictionFlash?: StageBeat["contradictionVerified"] | null;
+  onDismissContradiction?: () => void;
 }
 
 const MOOD_CLASSES: Record<StageBeat["mood"], string> = {
@@ -20,14 +21,40 @@ export function StageViewport({
   suspects,
   composure,
   contradictionFlash,
+  onDismissContradiction,
 }: StageViewportProps) {
   const activeSuspect = suspects.find((suspect) => suspect.id === beat.speakerId);
 
   return (
     <section aria-label="Stage viewport" className="border border-stage-line bg-stage-surface">
+      {contradictionFlash && (
+        <div
+          key={contradictionFlash.contradictionId}
+          data-contradiction-banner="true"
+          role="status"
+          aria-live="assertive"
+          className="contradiction-flash flex items-start justify-between gap-4 border-b-2 border-crimson-seal bg-crimson-seal/15 px-4 py-3 sm:px-6"
+        >
+          <div>
+            <span className="block font-serif text-xl text-stage-chalk">Contradiction verified</span>
+            <span className="mt-1 block max-w-[66ch] text-xs leading-relaxed text-stage-chalk/85">
+              {contradictionFlash.explanation}
+            </span>
+          </div>
+          {onDismissContradiction && (
+            <button
+              type="button"
+              onClick={onDismissContradiction}
+              className="shrink-0 border border-crimson-seal px-2.5 py-1 text-xs text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
       <div
         data-mood={beat.mood}
-        className={`relative isolate min-h-[320px] overflow-hidden bg-gradient-to-br p-5 sm:min-h-[420px] sm:p-8 ${MOOD_CLASSES[beat.mood]}`}
+        className={`relative isolate min-h-[240px] overflow-hidden bg-gradient-to-br p-5 sm:min-h-[280px] sm:p-6 ${MOOD_CLASSES[beat.mood]}`}
       >
         <svg
           viewBox="0 0 900 520"
@@ -78,19 +105,7 @@ export function StageViewport({
           )}
         </div>
 
-        {contradictionFlash && (
-          <div
-            key={contradictionFlash.contradictionId}
-            role="status"
-            aria-live="assertive"
-            className="contradiction-flash absolute right-4 top-16 z-20 border-2 border-crimson-seal bg-crimson-seal px-4 py-3 text-stage-chalk shadow-[0_18px_50px_rgba(0,0,0,.45)] sm:right-8"
-          >
-            <span className="block font-serif text-xl">Contradiction verified</span>
-            <span className="mt-1 block max-w-[24ch] text-xs leading-relaxed">{contradictionFlash.explanation}</span>
-          </div>
-        )}
-
-        <div className="flex min-h-[260px] flex-col justify-end pt-16 sm:min-h-[330px]">
+        <div className="flex min-h-[180px] flex-col justify-end pt-8 sm:min-h-[220px]">
           <p className="max-w-[66ch] font-serif text-base italic leading-relaxed text-muted-chalk sm:text-lg">
             {beat.stageDirection}
           </p>
@@ -98,7 +113,7 @@ export function StageViewport({
             <p className="font-sans text-sm font-semibold tracking-wide text-amber-spot">
               {beat.speakerName}
             </p>
-            <p className="mt-2 max-w-[66ch] font-serif text-2xl leading-[1.65] text-stage-chalk sm:text-[2rem]">
+            <p className="mt-2 max-w-[66ch] font-serif text-xl leading-[1.55] text-stage-chalk sm:text-2xl">
               “{beat.dialogue}”
             </p>
           </div>

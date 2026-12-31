@@ -8,6 +8,7 @@ import { VerdictPlaybill } from "../src/components/VerdictPlaybill";
 import { getFlagshipCase } from "../src/cases";
 import { runMockAccusation } from "../src/lib/mock-director";
 import { createInitialLedger, projectPublicCase } from "../src/lib/schema";
+import { createReplaySession } from "../src/lib/storage";
 
 const blueprint = getFlagshipCase("last-signal-deck-4");
 const caseView = projectPublicCase(blueprint);
@@ -29,6 +30,27 @@ describe("Task 6 stage components", () => {
     expect(markup).toContain("82%");
     expect(markup).not.toContain('role="log"');
     expect(markup).not.toContain("assistant");
+  });
+
+  it("renders the contradiction flash as a dismissible top banner", () => {
+    const markup = renderToStaticMarkup(
+      <StageViewport
+        beat={caseView.openingScene}
+        suspects={caseView.suspects}
+        composure={ledger.suspectComposure}
+        contradictionFlash={{
+          contradictionId: "c1_voss_lift",
+          suspectId: "suspect_voss",
+          clueId: "clue_burnt_relay",
+          explanation: "The relay slip places Voss on Deck 4.",
+        }}
+        onDismissContradiction={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain('data-contradiction-banner="true"');
+    expect(markup).toContain("Dismiss");
+    expect(markup).not.toContain("contradiction-flash absolute");
   });
 
   it("renders tactile clue slips and supports a selected clue", () => {
@@ -109,5 +131,19 @@ describe("Task 6 stage components", () => {
       renderToStaticMarkup(<InlinePuzzleCard puzzle={caseView.puzzle} onSolve={onSolve} />),
     ).not.toThrow();
     expect(onSolve).not.toHaveBeenCalled();
+  });
+
+  it("replays with only initially unlocked clues", () => {
+    const progressed = projectPublicCase(blueprint, [
+      "clue_burnt_relay",
+      "clue_otdr_spike",
+      "clue_micro_shear",
+    ]);
+    const replay = createReplaySession(progressed);
+
+    expect(replay.caseView.clues.map((clue) => clue.id)).toEqual(["clue_burnt_relay", "clue_otdr_spike"]);
+    expect(replay.ledger.unlockedClueIds).toEqual(["clue_burnt_relay", "clue_otdr_spike"]);
+    expect(replay.ledger.turn).toBe(0);
+    expect(replay.ledger.verifiedContradictionIds).toEqual([]);
   });
 });
