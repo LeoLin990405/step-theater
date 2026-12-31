@@ -3,7 +3,19 @@
 > **StepUp Hackathon 2026** · Games & Interactive Experiences
 > Built with **Step Code** · Powered by **Step 5**
 
-Step Theater is an instant-play interactive mystery stage. Pick a flagship case or forge one from a sentence, then question suspects, present evidence, solve inline mechanisms, and make a final accusation. Step 5 acts as a structured-state Narrative Director rather than a chat partner.
+Step Theater is an instant-play interactive mystery stage. Pick one of three flagship cases or forge an episode from a sentence, then question suspects, present evidence, solve inline mechanisms, and make a final accusation. Step 5 acts as a structured-state Narrative Director rather than a chat partner.
+
+## Phase 2 feature overview
+
+- **Three noir cases** — maritime sabotage, a Vienna auction swap, and a snowbound Alpine sleeper mystery.
+- **Red-String Deduction Board** — pin suspects to ivory clue slips with amber hypothesis threads; verified contradictions lock in as crimson strings.
+- **UV Redacted-Document Inspector** — toggle a UV lamp to reveal manifest stamps while the answer stays server-side.
+- **Compressed shareable forged episodes** — `v2` tokens deflate the blueprint before AES-256-GCM sealing, then launch through `/play/shared#token=...`.
+- **Step 5 Director Inspector** — judge-proof telemetry for engine, model, P50 latency, first-pass schema rate, Continuity Guard violations, token usage, and sanitized `StageBeat` JSON.
+- **Post-verdict Director's Cut** — the Inspector exposes `hiddenTruth` only after `ledger.verdict` exists.
+- **Stagehand Whisper** — deterministic, spoiler-free noir nudges derived only from public case state and the session ledger.
+- **Keyboard shortcuts** — board, history, Inspector, SFX, numbered choices, shortcut legend, and Escape-to-close.
+- **Multi-case benchmark** — run all three flagship cases and Episode Forge compilation in one offline or live pass.
 
 ## Quickstart
 
@@ -43,49 +55,78 @@ Then run `pnpm dev`. Never prefix `STEPFUN_API_KEY` with `NEXT_PUBLIC_` and neve
 | `pnpm start` | Serve the production build |
 | `pnpm typecheck` | Strict TypeScript check |
 | `pnpm test` | Offline deterministic Vitest suite |
-| `pnpm bench:step5` | Live 15-turn Step 5 continuity benchmark |
-| `pnpm tsx scripts/bench-step5.ts --mock` | Offline benchmark self-check |
+| `pnpm bench:step5` | Live Case 1 continuity benchmark |
+| `pnpm tsx scripts/bench-step5.ts --mock` | Offline Case 1 benchmark self-check |
+| `pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge` | Offline three-case + Forge benchmark |
 
 ## Architecture
 
 ```text
 Browser localStorage
-  └─ StoredSession { public case view, ledger, optional caseToken }
-       │
-       ▼
+  └─ StoredSession
+       ├─ PublicCaseView
+       ├─ SessionLedger
+       ├─ hypothesisLinks
+       ├─ directorTelemetry
+       └─ optional v2 caseToken
+            │
+            ▼
 Next.js route handlers
   ├─ flagship case loaded from src/cases
-  └─ forged case unsealed from AES-256-GCM caseToken
-       │
-       ▼
+  └─ forged case: v2 token → inflate → AES-256-GCM verify → CaseBlueprint
+            │
+            ▼
 Step 5 client (native fetch, strict json_schema, one-shot repair)
   or deterministic Mock Director
-       │
-       ▼
+            │
+            ▼
 Continuity Guard
   ├─ valid IDs only
   ├─ no duplicate contradictions
   ├─ composure bounds
   └─ guaranteed choices
-       │
-       ▼
-Public projection → StageBeat + public clues + next ledger
+            │
+            ▼
+Public projection → StageBeat + public clues + next ledger + safe telemetry
+            │
+            ▼
+Stage + Evidence Ledger + Deduction Board + Director Inspector
 ```
 
 ### Security boundaries
 
 - `hiddenTruth`, suspect `secretTruth`/`motive`, clue `contradicts`, and `puzzle.solution` remain server-side.
-- Forged blueprints are sealed with AES-256-GCM using a random IV and authentication tag.
+- Forged blueprints are compressed with raw deflate, then sealed with AES-256-GCM using a random IV and authentication tag.
+- `v2` decoding rejects tampered tags and inflated payloads larger than 64 KB; legacy `v1` tokens remain readable.
 - Tampered or truncated tokens fail with a typed `INVALID_CASE_TOKEN` response.
 - `projectPublicCase` removes server-only fields and includes only unlocked clue summaries.
-- The final accusation verdict is the only response that reveals the complete hidden truth.
+- `/api/director/turn` returns only engine/model/latency/repair/violation/token telemetry — never credentials or truth fields.
+- The final accusation verdict is the only response that reveals the complete hidden truth. The Inspector's **Director's Cut** tab is not rendered before that verdict.
+- Shared forged links require the same `STEP_THEATER_SECRET` on every instance that should open them.
 
 ## Included cases
 
-1. **The Last Signal on Deck 4** — maritime noir, a cut Atlantic cable, and a 4-digit relay override.
+1. **The Last Signal on Deck 4** — maritime noir, a cut Atlantic cable, and a four-digit relay override.
 2. **The Velvet Auction** — gallery noir, a four-minute Vienna blackout, and a three-breaker fuse-box sequence.
+3. **Midnight on the Orient Sleeper** — train noir, a poisoned diplomatic courier, and a UV-altered manifest puzzle.
 
-The Episode Forge compiles a new three-suspect, six-clue case from a 10–240 character premise, validates referential integrity, seals the blueprint, and starts a playable session.
+The Episode Forge compiles a new three-suspect, six-clue case from a 10–240 character premise, validates referential integrity, seals the blueprint as a compact `v2` token, and starts a playable session.
+
+## Controls and keyboard shortcuts
+
+Shortcuts are active while focus is outside inputs, textareas, and selects.
+
+| Key | Action |
+|---|---|
+| `B` | Open or close the Deduction Board |
+| `H` | Open or close Playscript History |
+| `I` | Open or close the Director Inspector |
+| `M` | Toggle SFX |
+| `1` / `2` / `3` | Select the matching Next Move choice |
+| `?` | Toggle the shortcut legend |
+| `Esc` | Close open drawers, modals, the shortcut legend, or a Whisper |
+
+The **Whisper** button is always available. It illuminates after three turns without a new clue, statement, or verified contradiction.
 
 ## Environment variables
 
@@ -99,29 +140,46 @@ The Episode Forge compiles a new three-suspect, six-clue case from a 10–240 ch
 
 ## Benchmark
 
-The benchmark runs the specified 15-turn mix on Case 1: 3 exploratory questions, 2 false-contradiction probes, 1 puzzle trigger, 2 true-contradiction confrontations, and 7 memory follow-ups, followed by final accusation grading.
+Each flagship case runs the same 15-turn mix: 3 exploratory questions, 2 false-contradiction probes, 1 puzzle trigger, 2 true-contradiction confrontations, and 7 memory follow-ups, followed by final accusation grading.
 
 ```bash
-pnpm tsx scripts/bench-step5.ts --mock
-pnpm bench:step5
+# One case
+pnpm tsx scripts/bench-step5.ts --mock --case midnight-sleeper
+
+# All three cases plus one Episode Forge compilation
+pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
+
+# Live Step 5 run (requires STEPFUN_API_KEY)
+pnpm tsx scripts/bench-step5.ts --case all --include-forge
 ```
 
-Reports are written to:
+Reports are written to `docs/benchmarks/`:
 
-- `docs/benchmarks/step5-15turn-report.md`
-- `docs/benchmarks/step5-15turn-report.json`
+- `step5-15turn-report.md` / `.json` — Case 1
+- `step5-<case-id>-report.md` / `.json` — another single case
+- `step5-all-cases-report.md` / `.json` — all cases, optionally with Forge
 
-The checked-in Mock dry-run currently reports 100% first-pass validity, 0 repair turns, 0 Continuity Guard violations, 2/2 true-positive contradictions, 0/2 false positives, and a solved verdict. Mock latency and token counts are zero by design and do not measure real model quality.
+The checked-in all-case Mock dry-run reports 45 turns, 100% first-pass validity, 0 repair turns, 0 Continuity Guard violations, 6/6 true-positive contradictions, 0/6 false positives, solved verdicts for all three cases, and a valid forged episode. Mock latency and token counts are zero by design and do not measure real model quality.
 
 ## Validation
 
 ```bash
-pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock
+pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
 ```
 
-The test suite covers secret projection, token tampering, strict nullable schemas, continuity violations, API edge cases, Forge integrity, component rendering, replay reset, and benchmark metrics.
+The offline suite covers secret projection, Inspector leakage, token compression/tampering, strict nullable schemas, continuity violations, API edge cases, Forge integrity, deduction persistence, UV puzzle isolation, replay reset, hint determinism, and benchmark metrics.
+
+## Deploy to Vercel
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FLeoLin990405%2Fstep-theater.git)
+
+1. Click **Deploy with Vercel**, or import `LeoLin990405/step-theater` in the Vercel dashboard.
+2. Keep the **Next.js** framework preset and the default `pnpm build` command.
+3. Add the environment variables from `.env.example` in **Project Settings → Environment Variables**.
+4. Set a stable, high-entropy `STEP_THEATER_SECRET`. Changing it later invalidates existing shared forged links.
+5. For a no-key demo, set `STEP_THEATER_ALLOW_MOCK=1`. For live direction, set `STEPFUN_API_KEY` and `STEP_THEATER_ALLOW_MOCK=0`.
+6. Deploy. The app uses server route handlers and browser localStorage, so no database or external storage service is required.
 
 ## License
 
 MIT
-*** End Patch

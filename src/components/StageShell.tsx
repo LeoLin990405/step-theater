@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AccusationModal } from "./AccusationModal";
 import { DeductionBoard, toggleHypothesisLink } from "./DeductionBoard";
@@ -20,6 +20,7 @@ import {
   type StoredSession,
 } from "../lib/storage";
 import type { AccusationInput } from "../lib/stepfun-prompts";
+import { getStagehandHint, shouldIlluminateWhisper, type StagehandHint } from "../lib/stagehand-hint";
 
 type PublicClue = PublicCaseView["clues"][number];
 
@@ -54,6 +55,22 @@ function mergeClues(current: PublicClue[], incoming: PublicClue[]): PublicClue[]
   return [...new Map([...current, ...incoming].map((clue) => [clue.id, clue])).values()];
 }
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tagName = target.tagName.toLowerCase();
+  return tagName === "input" || tagName === "textarea" || tagName === "select" || target.isContentEditable;
+}
+
+const SHORTCUT_LEGEND = [
+  ["B", "Deduction board"],
+  ["H", "Playscript history"],
+  ["I", "Director Inspector"],
+  ["M", "Toggle SFX"],
+  ["1 / 2 / 3", "Select next move"],
+  ["?", "Shortcut legend"],
+  ["Esc", "Close open panel"],
+] as const;
+
 async function responseError(response: Response): Promise<Error & { retryable?: boolean }> {
   const payload = (await response.json().catch(() => ({}))) as { message?: string; retryable?: boolean };
   const error = new Error(payload.message ?? "The theater could not complete that action.") as Error & {
@@ -81,6 +98,8 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [whisper, setWhisper] = useState<StagehandHint | null>(null);
   const [telemetry, setTelemetry] = useState<TurnTelemetry[]>(session.directorTelemetry ?? []);
   const [runtime, setRuntime] = useState<{ engine: "mock" | "step5"; model: string }>();
   const [mobileLedgerOpen, setMobileLedgerOpen] = useState(false);
@@ -94,6 +113,8 @@ export function StageShell({ session }: { session: StoredSession }) {
   const currentBeat = ledger.history.at(-1)?.beat ?? caseView.openingScene;
   const selectedClue = caseView.clues.find((clue) => clue.id === selectedClueId);
   const unreadCount = caseView.clues.filter((clue) => !seenClueIds.includes(clue.id)).length;
+  const stagehandHint = getStagehandHint(caseView, ledger);
+  const whisperIlluminated = shouldIlluminateWhisper(ledger);
 
   useEffect(() => {
     return () => {
@@ -130,6 +151,8 @@ export function StageShell({ session }: { session: StoredSession }) {
     setBoardOpen(false);
     setHistoryOpen(false);
     setInspectorOpen(false);
+    setShortcutsOpen(false);
+    setWhisper(null);
     setTelemetry(session.directorTelemetry ?? []);
     setAccusationOpen(false);
     setMobileLedgerOpen(false);
@@ -253,7 +276,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     }
   }
 
-  function handleActionKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function handleActionKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void submitAction();
@@ -266,6 +289,59 @@ export function StageShell({ session }: { session: StoredSession }) {
     if (choice.suggestedClueId) setSelectedClueId(choice.suggestedClueId);
     actionInputRef.current?.focus();
   }
+
+  function closeOverlays() {
+    setBoardOpen(false);
+    setHistoryOpen(false);
+    setInspectorOpen(false);
+    setAccusationOpen(false);
+    setMobileLedgerOpen(false);
+    setShortcutsOpen(false);
+    setWhisper(null);
+  }
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (isTypingTarget(event.target)) return;
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeOverlays();
+        return;
+      }
+      if (event.key === "?") {
+        event.preventDefault();
+        setShortcutsOpen((open) => !open);
+        return;
+      }
+      if (ledger.verdict) return;
+
+      const key = event.key.toLowerCase();
+      if (key === "b") {
+        event.preventDefault();
+        setBoardOpen((open) => !open);
+      } else if (key === "h") {
+        event.preventDefault();
+        setHistoryOpen((open) => !open);
+      } else if (key === "i") {
+        event.preventDefault();
+        setInspectorOpen((open) => !open);
+      } else if (key === "m") {
+        event.preventDefault();
+        toggleSfx();
+      } else if (["1", "2", "3"].includes(event.key)) {
+        const choice = currentBeat.choices[Number(event.key) - 1];
+        if (choice) {
+          event.preventDefault();
+          chooseChoice(choice);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [currentBeat, ledger.verdict, sfxEnabled]);
 
   function handleToggleLink(suspectId: string, clueId: string) {
     const nextLinks = toggleHypothesisLink(hypothesisLinks, suspectId, clueId);
@@ -392,6 +468,19 @@ export function StageShell({ session }: { session: StoredSession }) {
             )}
             <button
               type="button"
+              onClick={() => setWhisper(stagehandHint)}
+              data-whisper-illuminated={whisperIlluminated}
+              title="Ask the stagehand for a spoiler-free nudge"
+              className={`border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                whisperIlluminated
+                  ? "border-amber-spot bg-amber-spot/10 text-amber-spot shadow-[0_0_18px_rgba(229,169,59,.18)]"
+                  : "border-stage-line text-muted-chalk hover:text-stage-chalk"
+              }`}
+            >
+              Whisper
+            </button>
+            <button
+              type="button"
               onClick={() => setBoardOpen(true)}
               className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
             >
@@ -427,9 +516,67 @@ export function StageShell({ session }: { session: StoredSession }) {
             >
               Sfx {sfxEnabled ? "on" : "off"}
             </button>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen((open) => !open)}
+              aria-label="Keyboard shortcuts"
+              aria-expanded={shortcutsOpen}
+              className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+            >
+              ?
+            </button>
           </div>
         </div>
       </header>
+
+      {whisper && (
+        <div role="status" className="flex items-start justify-between gap-4 border-b border-amber-spot/30 bg-amber-spot/5 px-4 py-3 sm:px-6">
+          <div>
+            <p className="font-serif text-lg text-amber-spot">{whisper.title}</p>
+            <p className="mt-1 max-w-[66ch] text-sm leading-relaxed text-stage-chalk/80">{whisper.whisper}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWhisper(null)}
+            aria-label="Dismiss stagehand whisper"
+            className="shrink-0 border border-stage-line px-2.5 py-1 text-xs text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {shortcutsOpen && (
+        <div
+          role="dialog"
+          aria-label="Keyboard shortcuts"
+          data-shortcut-legend="true"
+          className="fixed right-4 top-20 z-[70] w-[min(92vw,26rem)] border border-stage-line bg-stage-surface p-5 shadow-2xl"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="font-mono text-[11px] text-amber-spot">Stage controls</p>
+              <h2 className="mt-1 font-serif text-2xl text-stage-chalk">Keyboard shortcuts</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(false)}
+              aria-label="Close keyboard shortcuts"
+              className="border border-stage-line px-2.5 py-1 text-xs text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+            >
+              Close
+            </button>
+          </div>
+          <dl className="mt-4 divide-y divide-stage-line">
+            {SHORTCUT_LEGEND.map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-sm text-muted-chalk">{label}</dt>
+                <dd className="border border-stage-line bg-stage-ink px-2 py-1 font-mono text-xs text-stage-chalk">{key}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       <main className="grid lg:h-[calc(100dvh-74px)] lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
         <section className="flex min-h-0 min-w-0 flex-col">
@@ -458,14 +605,17 @@ export function StageShell({ session }: { session: StoredSession }) {
             <div className="mt-6">
               <h2 className="text-sm font-semibold text-stage-chalk">Next moves</h2>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {currentBeat.choices.map((choice) => (
+                {currentBeat.choices.map((choice, index) => (
                   <button
                     key={choice.id}
                     type="button"
                     onClick={() => chooseChoice(choice)}
-                    className="border border-stage-line bg-stage-surface px-4 py-3 text-left text-sm text-stage-chalk hover:border-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                    className="flex items-start gap-3 border border-stage-line bg-stage-surface px-4 py-3 text-left text-sm text-stage-chalk hover:border-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
                   >
-                    {choice.label}
+                    <span className="mt-0.5 border border-stage-line px-1.5 py-0.5 font-mono text-[10px] text-muted-chalk">
+                      {index + 1}
+                    </span>
+                    <span>{choice.label}</span>
                   </button>
                 ))}
               </div>

@@ -160,11 +160,11 @@
   - `getStagehandHint(caseView: PublicCaseView, ledger: SessionLedger): { title: string; whisper: string }`
   - Multi-case benchmark CLI: `pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge`
 
-- [ ] **Step 1: Write failing tests in `tests/stagehand-hint.test.ts` (verifies deterministic hint progression across early exploration, unsolved puzzle, and ready-to-accuse states) and `tests/bench-runner.test.ts` (`--case all --include-forge`)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `stagehand-hint.ts`, integrate hint + keyboard shortcuts into `StageShell.tsx`, extend `scripts/bench-step5.ts`, and polish `README.md`**
-- [ ] **Step 4: Run full Phase 2 verification gate**
+- [x] **Step 1: Write failing tests in `tests/stagehand-hint.test.ts` (verifies deterministic hint progression across early exploration, unsolved puzzle, and ready-to-accuse states) and `tests/bench-runner.test.ts` (`--case all --include-forge`)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `stagehand-hint.ts`, integrate hint + keyboard shortcuts into `StageShell.tsx`, extend `scripts/bench-step5.ts`, and polish `README.md`**
+- [x] **Step 4: Run full Phase 2 verification gate**
   - Run: `pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge`
   - Expected: All pass with 0 errors.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add stagehand hints, keyboard shortcuts, multi-case benchmark, and final docs"`

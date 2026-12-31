@@ -1,0 +1,1068 @@
+{
+  "metrics": {
+    "generatedAt": "2026-12-31T19:40:18.032Z",
+    "mode": "mock",
+    "model": "step-5",
+    "totalTurns": 45,
+    "firstPassValidTurns": 45,
+    "firstPassValidRate": 100,
+    "repairedTurns": 0,
+    "guardViolations": 0,
+    "falsePositiveProbes": 6,
+    "truePositiveProbes": 6,
+    "falsePositives": 0,
+    "truePositives": 6,
+    "contradictionAccuracy": 100,
+    "p50LatencyMs": 0,
+    "p95LatencyMs": 0,
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "totalTokens": 0,
+    "verdictOutcome": "solved",
+    "verdictScore": 100
+  },
+  "turns": [
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 1,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 2,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 3,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 4,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 5,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 6,
+      "kind": "puzzle",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 7,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c1_voss_lift",
+      "expectedContradictionId": "c1_voss_lift"
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 8,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c2_voss_shear",
+      "expectedContradictionId": "c2_voss_shear"
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 9,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 10,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 11,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 12,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 13,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 14,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "last-signal-deck-4",
+      "turn": 15,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 1,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 2,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 3,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 4,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 5,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 6,
+      "kind": "puzzle",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 7,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c1_elena_varnish",
+      "expectedContradictionId": "c1_elena_varnish"
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 8,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c2_elena_key",
+      "expectedContradictionId": "c2_elena_key"
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 9,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 10,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 11,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 12,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 13,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 14,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "velvet-auction",
+      "turn": 15,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 1,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 2,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 3,
+      "kind": "explore",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 4,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 5,
+      "kind": "false_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 6,
+      "kind": "puzzle",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 7,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c1_elise_service",
+      "expectedContradictionId": "c1_elise_service"
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 8,
+      "kind": "true_probe",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": [],
+      "actualContradictionId": "c2_elise_fiber",
+      "expectedContradictionId": "c2_elise_fiber"
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 9,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 10,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 11,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 12,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 13,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 14,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "turn": 15,
+      "kind": "followup",
+      "repaired": false,
+      "latencyMs": 0,
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "violations": []
+    }
+  ],
+  "verdict": {
+    "outcome": "solved",
+    "score": 100
+  },
+  "cases": [
+    {
+      "caseId": "last-signal-deck-4",
+      "title": "The Last Signal on Deck 4",
+      "metrics": {
+        "generatedAt": "2026-12-31T19:40:18.030Z",
+        "mode": "mock",
+        "model": "step-5",
+        "totalTurns": 15,
+        "firstPassValidTurns": 15,
+        "firstPassValidRate": 100,
+        "repairedTurns": 0,
+        "guardViolations": 0,
+        "falsePositiveProbes": 2,
+        "truePositiveProbes": 2,
+        "falsePositives": 0,
+        "truePositives": 2,
+        "contradictionAccuracy": 100,
+        "p50LatencyMs": 0,
+        "p95LatencyMs": 0,
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
+        "verdictOutcome": "solved",
+        "verdictScore": 100
+      },
+      "turns": [
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 1,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 2,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 3,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 4,
+          "kind": "false_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 5,
+          "kind": "false_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 6,
+          "kind": "puzzle",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 7,
+          "kind": "true_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": [],
+          "actualContradictionId": "c1_voss_lift",
+          "expectedContradictionId": "c1_voss_lift"
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 8,
+          "kind": "true_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": [],
+          "actualContradictionId": "c2_voss_shear",
+          "expectedContradictionId": "c2_voss_shear"
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 9,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 10,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 11,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 12,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 13,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 14,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "last-signal-deck-4",
+          "turn": 15,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        }
+      ],
+      "verdict": {
+        "outcome": "solved",
+        "score": 100
+      }
+    },
+    {
+      "caseId": "velvet-auction",
+      "title": "The Velvet Auction",
+      "metrics": {
+        "generatedAt": "2026-12-31T19:40:18.032Z",
+        "mode": "mock",
+        "model": "step-5",
+        "totalTurns": 15,
+        "firstPassValidTurns": 15,
+        "firstPassValidRate": 100,
+        "repairedTurns": 0,
+        "guardViolations": 0,
+        "falsePositiveProbes": 2,
+        "truePositiveProbes": 2,
+        "falsePositives": 0,
+        "truePositives": 2,
+        "contradictionAccuracy": 100,
+        "p50LatencyMs": 0,
+        "p95LatencyMs": 0,
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
+        "verdictOutcome": "solved",
+        "verdictScore": 100
+      },
+      "turns": [
+        {
+          "caseId": "velvet-auction",
+          "turn": 1,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 2,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 3,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 4,
+          "kind": "false_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 5,
+          "kind": "false_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 6,
+          "kind": "puzzle",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 7,
+          "kind": "true_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": [],
+          "actualContradictionId": "c1_elena_varnish",
+          "expectedContradictionId": "c1_elena_varnish"
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 8,
+          "kind": "true_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": [],
+          "actualContradictionId": "c2_elena_key",
+          "expectedContradictionId": "c2_elena_key"
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 9,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 10,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 11,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 12,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 13,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 14,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "velvet-auction",
+          "turn": 15,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        }
+      ],
+      "verdict": {
+        "outcome": "solved",
+        "score": 100
+      }
+    },
+    {
+      "caseId": "midnight-sleeper",
+      "title": "Midnight on the Orient Sleeper",
+      "metrics": {
+        "generatedAt": "2026-12-31T19:40:18.032Z",
+        "mode": "mock",
+        "model": "step-5",
+        "totalTurns": 15,
+        "firstPassValidTurns": 15,
+        "firstPassValidRate": 100,
+        "repairedTurns": 0,
+        "guardViolations": 0,
+        "falsePositiveProbes": 2,
+        "truePositiveProbes": 2,
+        "falsePositives": 0,
+        "truePositives": 2,
+        "contradictionAccuracy": 100,
+        "p50LatencyMs": 0,
+        "p95LatencyMs": 0,
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
+        "verdictOutcome": "solved",
+        "verdictScore": 100
+      },
+      "turns": [
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 1,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 2,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 3,
+          "kind": "explore",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 4,
+          "kind": "false_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 5,
+          "kind": "false_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 6,
+          "kind": "puzzle",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 7,
+          "kind": "true_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": [],
+          "actualContradictionId": "c1_elise_service",
+          "expectedContradictionId": "c1_elise_service"
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 8,
+          "kind": "true_probe",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": [],
+          "actualContradictionId": "c2_elise_fiber",
+          "expectedContradictionId": "c2_elise_fiber"
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 9,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 10,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 11,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 12,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 13,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 14,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        },
+        {
+          "caseId": "midnight-sleeper",
+          "turn": 15,
+          "kind": "followup",
+          "repaired": false,
+          "latencyMs": 0,
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "violations": []
+        }
+      ],
+      "verdict": {
+        "outcome": "solved",
+        "score": 100
+      }
+    }
+  ],
+  "forge": {
+    "mode": "mock",
+    "model": "step-5",
+    "premise": "A poisoned espresso during a chess tiebreak in Prague.",
+    "repaired": false,
+    "latencyMs": 0,
+    "usage": {
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "totalTokens": 0
+    },
+    "valid": true,
+    "caseId": "custom-noir-commission",
+    "title": "The Custom Commission",
+    "tokenBytes": 2118
+  }
+}

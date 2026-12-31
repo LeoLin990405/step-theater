@@ -327,6 +327,9 @@ describe("Task 9 noir stage polish", () => {
 
     expect(markup).toContain(">Script<");
     expect(markup).toContain(">Inspector<");
+    expect(markup).toContain(">Whisper<");
+    expect(markup).toContain('aria-label="Keyboard shortcuts"');
+    expect(markup).toContain('data-whisper-illuminated="false"');
     expect(markup).not.toContain("Copy Episode Link");
   });
 

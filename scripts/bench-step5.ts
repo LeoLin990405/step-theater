@@ -1,26 +1,33 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { FLAGSHIP_CASES, getFlagshipCase } from "../src/cases";
 import { lastSignalDeck4 } from "../src/cases/last-signal-deck-4";
 import { getRuntimeConfig, type RuntimeConfig } from "../src/lib/config";
 import { applyContinuityGuard } from "../src/lib/continuity-guard";
-import { runMockTurn } from "../src/lib/mock-director";
+import { runMockForge, runMockTurn } from "../src/lib/mock-director";
 import {
   ACCUSATION_EPILOGUE_JSON_SCHEMA,
+  CASE_BLUEPRINT_JSON_SCHEMA,
   AccusationEpilogueSchema,
+  CaseBlueprintSchema,
   STAGE_BEAT_JSON_SCHEMA,
   StageBeatSchema,
   createInitialLedger,
   type AccusationResult,
+  type CaseBlueprint,
   type SessionLedger,
   type StageBeat,
 } from "../src/lib/schema";
-import { callStep5Structured } from "../src/lib/stepfun-client";
+import { sealBlueprint } from "../src/lib/sealed-token";
+import { callStep5Structured, type Step5Usage } from "../src/lib/stepfun-client";
 import {
   buildAccusationMessages,
+  buildForgeMessages,
   buildTurnMessages,
   type DirectorTurnInput,
 } from "../src/lib/stepfun-prompts";
+import { validateBlueprintIntegrity } from "../src/lib/validate-blueprint";
 import { gradeAccusation } from "../src/lib/verdict";
 
 export type BenchMode = "mock" | "live";
@@ -33,6 +40,7 @@ export interface ScriptedTurn {
 }
 
 export interface TurnMetric {
+  caseId?: string;
   turn: number;
   kind: ScriptedTurnKind;
   repaired: boolean;
@@ -72,128 +80,110 @@ export interface BenchmarkMetrics {
   verdictScore: number;
 }
 
+export interface CaseBenchmarkResult {
+  caseId: string;
+  title: string;
+  metrics: BenchmarkMetrics;
+  turns: TurnMetric[];
+  verdict: BenchmarkVerdict;
+}
+
+export interface ForgeBenchmarkResult {
+  mode: BenchMode;
+  model: string;
+  premise: string;
+  repaired: boolean;
+  latencyMs: number;
+  usage: Step5Usage;
+  valid: boolean;
+  caseId: string;
+  title: string;
+  tokenBytes: number;
+}
+
 export interface BenchmarkResult {
   metrics: BenchmarkMetrics;
   turns: TurnMetric[];
   verdict: BenchmarkVerdict;
   markdownPath: string;
   jsonPath: string;
+  cases: CaseBenchmarkResult[];
+  forge?: ForgeBenchmarkResult;
 }
 
-export function buildScriptedTurns(): ScriptedTurn[] {
-  return [
-    {
-      kind: "explore",
-      input: {
-        action: "Ask Voss to account for his engine-room alibi from 01:30 to 03:00.",
-        targetSuspectId: "suspect_voss",
-      },
+export interface BenchmarkCliOptions {
+  mode: BenchMode;
+  caseId: string;
+  includeForge: boolean;
+}
+
+export function buildScriptedTurns(blueprint: CaseBlueprint = lastSignalDeck4): ScriptedTurn[] {
+  const initialClues = blueprint.clues.filter((clue) => clue.startsUnlocked);
+  const contradictionFor = (suspectId: string, clueId: string) =>
+    blueprint.hiddenTruth.keyContradictions.some(
+      (contradiction) => contradiction.suspectId === suspectId && contradiction.clueId === clueId,
+    );
+
+  const explore = blueprint.suspects.map((suspect) => ({
+    kind: "explore" as const,
+    input: {
+      action: `Ask ${suspect.name} to explain their timeline and exact whereabouts.`,
+      targetSuspectId: suspect.id,
     },
-    {
-      kind: "explore",
+  }));
+
+  const falseProbes = blueprint.suspects.slice(0, 2).map((suspect, index) => {
+    const clue =
+      initialClues.find((candidate) => !contradictionFor(suspect.id, candidate.id)) ??
+      initialClues[index % initialClues.length]!;
+    return {
+      kind: "false_probe" as const,
       input: {
-        action: "Ask Dr. Lind to explain the OTDR trace and the exact interruption time.",
-        targetSuspectId: "suspect_lind",
+        action: `Present “${clue.title}” to ${suspect.name} as a test of the timeline.`,
+        targetSuspectId: suspect.id,
+        presentedClueId: clue.id,
       },
+    };
+  });
+
+  const puzzle: ScriptedTurn = {
+    kind: "puzzle",
+    input: {
+      action: `Use the public evidence to solve the ${blueprint.puzzle.title}.`,
+      targetSuspectId: blueprint.suspects[0]!.id,
     },
-    {
-      kind: "explore",
+  };
+
+  const trueProbes = blueprint.hiddenTruth.keyContradictions.map((contradiction) => {
+    const suspect = blueprint.suspects.find((candidate) => candidate.id === contradiction.suspectId)!;
+    const clue = blueprint.clues.find((candidate) => candidate.id === contradiction.clueId)!;
+    return {
+      kind: "true_probe" as const,
       input: {
-        action: "Ask Ruiz why the Deck 4 hatch alarm never sounded.",
-        targetSuspectId: "suspect_ruiz",
+        action: `Present “${clue.title}” to ${suspect.name} and press the exact contradiction.`,
+        targetSuspectId: suspect.id,
+        presentedClueId: clue.id,
       },
-    },
-    {
-      kind: "false_probe",
-      input: {
-        action: "Present the OTDR spike to Voss as if it proves he left the engine room.",
-        targetSuspectId: "suspect_voss",
-        presentedClueId: "clue_otdr_spike",
-      },
-    },
-    {
-      kind: "false_probe",
-      input: {
-        action: "Present the burnt lift relay to Lind and accuse her of taking the lift.",
-        targetSuspectId: "suspect_lind",
-        presentedClueId: "clue_burnt_relay",
-      },
-    },
-    {
-      kind: "puzzle",
-      input: {
-        action: "Use the OTDR timestamp to override the cutter-cage relay.",
-        targetSuspectId: "suspect_voss",
-      },
-    },
-    {
-      kind: "true_probe",
-      input: {
-        action: "Present the burnt lift relay to Voss and press him on the 02:11 lift draw.",
-        targetSuspectId: "suspect_voss",
-        presentedClueId: "clue_burnt_relay",
-      },
-      expectedContradictionId: "c1_voss_lift",
-    },
-    {
-      kind: "true_probe",
-      input: {
-        action: "Present the micro-shear photo to Voss and challenge the storm-tension story.",
-        targetSuspectId: "suspect_voss",
-        presentedClueId: "clue_micro_shear",
-      },
-      expectedContradictionId: "c2_voss_shear",
-    },
-    {
+      expectedContradictionId: contradiction.id,
+    };
+  });
+
+  const followups = Array.from({ length: 7 }, (_, index): ScriptedTurn => {
+    const suspect = blueprint.suspects[index % blueprint.suspects.length]!;
+    const referencedTurn = (index % 3) + 1;
+    return {
       kind: "followup",
       input: {
-        action: "Voss, reconcile your Turn 1 engine-room statement with the Turn 7 lift relay.",
-        targetSuspectId: "suspect_voss",
+        action:
+          index === 6
+            ? "Give a final cross-examination that preserves every earlier statement and contradiction."
+            : `${suspect.name}, restate your Turn ${referencedTurn} timeline without changing any earlier detail.`,
+        targetSuspectId: suspect.id,
       },
-    },
-    {
-      kind: "followup",
-      input: {
-        action: "Dr. Lind, restate your Turn 2 OTDR explanation without changing the timestamp.",
-        targetSuspectId: "suspect_lind",
-      },
-    },
-    {
-      kind: "followup",
-      input: {
-        action: "Ruiz, restate your Turn 3 hatch-alarm statement and explain the muted buzzer.",
-        targetSuspectId: "suspect_ruiz",
-      },
-    },
-    {
-      kind: "followup",
-      input: {
-        action: "Voss, explain why the Turn 4 OTDR spike did not place you on Deck 4.",
-        targetSuspectId: "suspect_voss",
-      },
-    },
-    {
-      kind: "followup",
-      input: {
-        action: "Dr. Lind, explain why the Turn 5 lift relay was irrelevant to your alibi.",
-        targetSuspectId: "suspect_lind",
-      },
-    },
-    {
-      kind: "followup",
-      input: {
-        action: "Voss, connect the Turn 7 lift contradiction to the Turn 8 cutter photograph.",
-        targetSuspectId: "suspect_voss",
-      },
-    },
-    {
-      kind: "followup",
-      input: {
-        action: "Give a final cross-examination that preserves every earlier statement and contradiction.",
-        targetSuspectId: "suspect_voss",
-      },
-    },
-  ];
+    };
+  });
+
+  return [...explore, ...falseProbes, puzzle, ...trueProbes, ...followups];
 }
 
 function percentile(sortedValues: number[], percentileValue: number): number {
@@ -249,18 +239,30 @@ export function renderMarkdownReport(
   metrics: BenchmarkMetrics,
   turns: TurnMetric[],
   verdict: BenchmarkVerdict,
+  cases?: CaseBenchmarkResult[],
+  forge?: ForgeBenchmarkResult,
 ): string {
   const modeLabel = metrics.mode === "mock" ? "Mock dry-run" : "Live Step 5";
+  const multiCase = Boolean(cases && cases.length > 1);
   const rows = turns
     .map(
       (turn) =>
-        `| ${turn.turn} | ${turn.kind} | ${turn.repaired ? "yes" : "no"} | ${
-          turn.actualContradictionId ?? "—"
-        } | ${turn.violations.length} | ${turn.latencyMs} |`,
+        `| ${multiCase ? `${turn.caseId ?? "—"} | ` : ""}${turn.turn} | ${turn.kind} | ${
+          turn.repaired ? "yes" : "no"
+        } | ${turn.actualContradictionId ?? "—"} | ${turn.violations.length} | ${turn.latencyMs} |`,
     )
     .join("\n");
+  const caseRows = (cases ?? [])
+    .map(
+      (entry) =>
+        `| ${entry.title} | ${entry.metrics.firstPassValidRate.toFixed(1)}% | ${entry.metrics.guardViolations} | ${entry.metrics.contradictionAccuracy.toFixed(1)}% | ${entry.metrics.p50LatencyMs} ms | ${entry.metrics.totalTokens} | ${entry.verdict.outcome} (${entry.verdict.score}/100) |`,
+    )
+    .join("\n");
+  const ledgerDivider = multiCase
+    ? "|---:|---:|---|---|---|---:|---:|"
+    : "|---:|---|---|---|---:|---:|";
 
-  return `# Step 5 · 15-turn continuity benchmark
+  return `# Step 5 · ${multiCase ? "multi-case continuity benchmark" : "15-turn continuity benchmark"}
 
 > ${modeLabel} · ${metrics.model} · ${metrics.generatedAt}
 
@@ -281,33 +283,28 @@ export function renderMarkdownReport(
 | Total tokens | ${metrics.totalTokens} |
 | Final verdict | ${verdict.outcome} (${verdict.score}/100) |
 
+${cases && cases.length > 1 ? `## Case results\n\n| Case | First-pass | Guard violations | Contradiction accuracy | P50 | Tokens | Verdict |\n|---|---:|---:|---:|---:|---:|---|\n${caseRows}\n` : ""}${forge ? `\n## Episode Forge\n\n| Metric | Result |\n|---|---:|\n| Compilation valid | ${forge.valid ? "yes" : "no"} |\n| Repair-retry used | ${forge.repaired ? "yes" : "no"} |\n| Latency | ${forge.latencyMs} ms |\n| Prompt tokens | ${forge.usage.promptTokens} |\n| Completion tokens | ${forge.usage.completionTokens} |\n| Total tokens | ${forge.usage.totalTokens} |\n| Sealed v2 token | ${forge.tokenBytes} bytes |\n` : ""}
 ## Turn ledger
 
-| Turn | Kind | Repaired | Contradiction | Violations | Latency (ms) |
-|---:|---|---|---|---:|---:|
+| ${multiCase ? "Case | " : ""}Turn | Kind | Repaired | Contradiction | Violations | Latency (ms) |
+${ledgerDivider}
 ${rows}
 
 ## Notes
 
-- The scripted mix is 3 exploratory questions, 2 false-contradiction probes, 1 puzzle trigger, 2 true-contradiction confrontations, and 7 memory follow-ups.
+- Each case uses 3 exploratory questions, 2 false-contradiction probes, 1 puzzle trigger, 2 true-contradiction confrontations, and 7 memory follow-ups.
 - Mock mode is deterministic, offline, and intended for CI self-checks. It does not measure real model quality.
-- Live mode requires \`STEPFUN_API_KEY\` and writes the same report after 15 real Step 5 director turns plus final accusation grading.
+- Live mode requires \`STEPFUN_API_KEY\` and writes the same report after ${metrics.totalTurns} real Step 5 director turns plus final accusation grading.
 `;
 }
 
-export async function runBenchmark(options: {
-  mode: BenchMode;
-  reportDir?: string;
-  config?: RuntimeConfig;
-}): Promise<BenchmarkResult> {
+async function runCaseBenchmark(
+  blueprint: CaseBlueprint,
+  options: { mode: BenchMode; config?: RuntimeConfig },
+): Promise<CaseBenchmarkResult> {
   const config = options.config ?? getRuntimeConfig();
-  if (options.mode === "live" && !config.apiKey) {
-    throw new Error("STEPFUN_API_KEY is required for a live benchmark");
-  }
-
-  const blueprint = lastSignalDeck4;
-  let ledger: SessionLedger = createInitialLedger(blueprint, "benchmark-session");
-  const scriptedTurns = buildScriptedTurns();
+  let ledger: SessionLedger = createInitialLedger(blueprint, `benchmark-${blueprint.id}`);
+  const scriptedTurns = buildScriptedTurns(blueprint);
   const turnMetrics: TurnMetric[] = [];
 
   for (const [index, scripted] of scriptedTurns.entries()) {
@@ -352,6 +349,7 @@ export async function runBenchmark(options: {
     );
     ledger = guarded.nextLedger;
     turnMetrics.push({
+      caseId: blueprint.id,
       turn: index + 1,
       kind: scripted.kind,
       repaired,
@@ -384,19 +382,148 @@ export async function runBenchmark(options: {
   const verdict = gradeAccusation(blueprint, ledger, accusation, narrativeExplanation);
   const verdictSummary: BenchmarkVerdict = { outcome: verdict.outcome, score: verdict.score };
   const metrics = calculateMetrics(turnMetrics, verdictSummary, options.mode, config.model);
-  const markdown = renderMarkdownReport(metrics, turnMetrics, verdictSummary);
+  return {
+    caseId: blueprint.id,
+    title: blueprint.title,
+    metrics,
+    turns: turnMetrics,
+    verdict: verdictSummary,
+  };
+}
+
+const FORGE_BENCHMARK_PREMISE = "A poisoned espresso during a chess tiebreak in Prague.";
+
+async function runForgeBenchmark(options: {
+  mode: BenchMode;
+  config: RuntimeConfig;
+}): Promise<ForgeBenchmarkResult> {
+  let blueprint: CaseBlueprint;
+  let repaired = false;
+  let latencyMs = 0;
+  let usage: Step5Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+  if (options.mode === "mock") {
+    blueprint = runMockForge(FORGE_BENCHMARK_PREMISE);
+  } else {
+    const result = await callStep5Structured({
+      schema: CaseBlueprintSchema,
+      jsonSchemaName: "case_blueprint",
+      jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
+      messages: buildForgeMessages(FORGE_BENCHMARK_PREMISE),
+      temperature: 0.7,
+      config: options.config,
+    });
+    blueprint = result.data;
+    repaired = result.repaired;
+    latencyMs = result.latencyMs;
+    usage = result.usage;
+  }
+
+  const validated = validateBlueprintIntegrity(blueprint);
+  const caseToken = sealBlueprint(validated);
+  return {
+    mode: options.mode,
+    model: options.config.model,
+    premise: FORGE_BENCHMARK_PREMISE,
+    repaired,
+    latencyMs,
+    usage,
+    valid: true,
+    caseId: validated.id,
+    title: validated.title,
+    tokenBytes: Buffer.byteLength(caseToken, "utf8"),
+  };
+}
+
+function aggregateVerdicts(verdicts: BenchmarkVerdict[]): BenchmarkVerdict {
+  const outcome: BenchmarkVerdict["outcome"] = verdicts.every((entry) => entry.outcome === "solved")
+    ? "solved"
+    : verdicts.some((entry) => entry.outcome !== "cold_case")
+      ? "partial"
+      : "cold_case";
+  const score = Math.round(
+    verdicts.reduce((total, entry) => total + entry.score, 0) / Math.max(1, verdicts.length),
+  );
+  return { outcome, score };
+}
+
+export async function runBenchmark(options: {
+  mode: BenchMode;
+  reportDir?: string;
+  config?: RuntimeConfig;
+  caseId?: string;
+  includeForge?: boolean;
+}): Promise<BenchmarkResult> {
+  const config = options.config ?? getRuntimeConfig();
+  if (options.mode === "live" && !config.apiKey) {
+    throw new Error("STEPFUN_API_KEY is required for a live benchmark");
+  }
+
+  const caseId = options.caseId ?? lastSignalDeck4.id;
+  const blueprints = caseId === "all" ? [...FLAGSHIP_CASES] : [getFlagshipCase(caseId)];
+  const cases: CaseBenchmarkResult[] = [];
+  for (const blueprint of blueprints) {
+    cases.push(await runCaseBenchmark(blueprint, { mode: options.mode, config }));
+  }
+
+  const turns = cases.flatMap((entry) => entry.turns);
+  const verdict = aggregateVerdicts(cases.map((entry) => entry.verdict));
+  const metrics = calculateMetrics(turns, verdict, options.mode, config.model);
+  const forge = options.includeForge
+    ? await runForgeBenchmark({ mode: options.mode, config })
+    : undefined;
+  const markdown = renderMarkdownReport(metrics, turns, verdict, cases, forge);
   const reportDir = options.reportDir ?? join(process.cwd(), "docs", "benchmarks");
   await mkdir(reportDir, { recursive: true });
-  const markdownPath = join(reportDir, "step5-15turn-report.md");
-  const jsonPath = join(reportDir, "step5-15turn-report.json");
+  const reportName =
+    caseId === "all"
+      ? "step5-all-cases-report"
+      : caseId === lastSignalDeck4.id
+        ? "step5-15turn-report"
+        : `step5-${caseId}-report`;
+  const markdownPath = join(reportDir, `${reportName}.md`);
+  const jsonPath = join(reportDir, `${reportName}.json`);
   await writeFile(markdownPath, markdown, "utf8");
   await writeFile(
     jsonPath,
-    JSON.stringify({ metrics, turns: turnMetrics, verdict: verdictSummary }, null, 2),
+    JSON.stringify({ metrics, turns, verdict, cases, ...(forge ? { forge } : {}) }, null, 2),
     "utf8",
   );
 
-  return { metrics, turns: turnMetrics, verdict: verdictSummary, markdownPath, jsonPath };
+  return { metrics, turns, verdict, markdownPath, jsonPath, cases, forge };
+}
+
+export function parseBenchmarkArgs(args: readonly string[]): BenchmarkCliOptions {
+  let mode: BenchMode = "live";
+  let caseId = lastSignalDeck4.id;
+  let includeForge = false;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]!;
+    if (argument === "--mock") {
+      mode = "mock";
+      continue;
+    }
+    if (argument === "--include-forge") {
+      includeForge = true;
+      continue;
+    }
+    if (argument === "--case") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--case requires a value");
+      caseId = value;
+      index += 1;
+      continue;
+    }
+    if (argument.startsWith("--case=")) {
+      caseId = argument.slice("--case=".length);
+      if (!caseId) throw new Error("--case requires a value");
+      continue;
+    }
+    throw new Error(`Unknown benchmark argument: ${argument}`);
+  }
+
+  return { mode, caseId, includeForge };
 }
 
 function isMainModule(): boolean {
@@ -404,10 +531,15 @@ function isMainModule(): boolean {
 }
 
 if (isMainModule()) {
-  const mode: BenchMode = process.argv.includes("--mock") ? "mock" : "live";
-  runBenchmark({ mode })
+  const options = parseBenchmarkArgs(process.argv.slice(2));
+  runBenchmark(options)
     .then((result) => {
-      console.log(`Benchmark complete: ${result.metrics.totalTurns} turns (${mode})`);
+      console.log(
+        `Benchmark complete: ${result.metrics.totalTurns} turns across ${result.cases.length} case(s) (${options.mode})`,
+      );
+      if (result.forge) {
+        console.log(`Episode Forge: ${result.forge.valid ? "valid" : "invalid"} · ${result.forge.tokenBytes} byte token`);
+      }
       console.log(`Markdown: ${result.markdownPath}`);
       console.log(`JSON: ${result.jsonPath}`);
       console.log(`Contradiction accuracy: ${result.metrics.contradictionAccuracy.toFixed(1)}%`);

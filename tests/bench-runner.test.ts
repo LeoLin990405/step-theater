@@ -2,9 +2,11 @@ import { mkdtemp, readFile, readdir, rmdir, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { FLAGSHIP_CASES } from "../src/cases";
 import {
   buildScriptedTurns,
   calculateMetrics,
+  parseBenchmarkArgs,
   renderMarkdownReport,
   runBenchmark,
   type TurnMetric,
@@ -19,6 +21,35 @@ describe("15-turn Step 5 benchmark runner", () => {
     expect(turns.filter((turn) => turn.kind === "puzzle")).toHaveLength(1);
     expect(turns.filter((turn) => turn.kind === "true_probe")).toHaveLength(2);
     expect(turns.filter((turn) => turn.kind === "followup")).toHaveLength(7);
+  });
+
+  it("parses case selection and Forge flags", () => {
+    expect(parseBenchmarkArgs(["--mock", "--case", "all", "--include-forge"])).toEqual({
+      mode: "mock",
+      caseId: "all",
+      includeForge: true,
+    });
+    expect(parseBenchmarkArgs([])).toEqual({
+      mode: "live",
+      caseId: "last-signal-deck-4",
+      includeForge: false,
+    });
+    expect(() => parseBenchmarkArgs(["--case"])).toThrow(/requires a value/);
+  });
+
+  it("builds the same 15-turn probe mix for every flagship case", () => {
+    for (const blueprint of FLAGSHIP_CASES) {
+      const turns = buildScriptedTurns(blueprint);
+      expect(turns).toHaveLength(15);
+      expect(turns.filter((turn) => turn.kind === "explore")).toHaveLength(3);
+      expect(turns.filter((turn) => turn.kind === "false_probe")).toHaveLength(2);
+      expect(turns.filter((turn) => turn.kind === "puzzle")).toHaveLength(1);
+      expect(turns.filter((turn) => turn.kind === "true_probe")).toHaveLength(2);
+      expect(turns.filter((turn) => turn.kind === "followup")).toHaveLength(7);
+      expect(turns.filter((turn) => turn.kind === "true_probe").map((turn) => turn.expectedContradictionId)).toEqual(
+        blueprint.hiddenTruth.keyContradictions.map((contradiction) => contradiction.id),
+      );
+    }
   });
 
   it("calculates validity, contradiction, latency, and token metrics", () => {
@@ -61,6 +92,50 @@ describe("15-turn Step 5 benchmark runner", () => {
     expect(renderMarkdownReport(metrics, turns, { outcome: "solved", score: 100 })).toContain(
       "First-pass JSON/Zod valid rate",
     );
+  });
+
+  it("runs all flagship cases plus Episode Forge in one mock benchmark", async () => {
+    const reportDir = await mkdtemp(join(tmpdir(), "step-theater-bench-all-"));
+    try {
+      const result = await runBenchmark({
+        mode: "mock",
+        reportDir,
+        caseId: "all",
+        includeForge: true,
+      });
+
+      expect(result.cases).toHaveLength(3);
+      expect(result.metrics.totalTurns).toBe(45);
+      expect(result.metrics.truePositives).toBe(6);
+      expect(result.metrics.falsePositives).toBe(0);
+      expect(result.metrics.contradictionAccuracy).toBe(100);
+      expect(result.metrics.verdictOutcome).toBe("solved");
+      expect(result.forge).toMatchObject({ valid: true, mode: "mock", repaired: false });
+      for (const caseResult of result.cases) {
+        expect(caseResult.metrics.totalTurns).toBe(15);
+        expect(caseResult.metrics.truePositives).toBe(2);
+        expect(caseResult.metrics.falsePositives).toBe(0);
+        expect(caseResult.verdict.outcome).toBe("solved");
+      }
+
+      const markdown = await readFile(result.markdownPath, "utf8");
+      const json = JSON.parse(await readFile(result.jsonPath, "utf8")) as {
+        metrics: { totalTurns: number };
+        cases: unknown[];
+        forge: { valid: boolean };
+      };
+      expect(markdown).toContain("multi-case continuity benchmark");
+      expect(markdown).toContain("Episode Forge");
+      for (const blueprint of FLAGSHIP_CASES) expect(markdown).toContain(blueprint.title);
+      expect(json.metrics.totalTurns).toBe(45);
+      expect(json.cases).toHaveLength(3);
+      expect(json.forge.valid).toBe(true);
+    } finally {
+      for (const file of await readdir(reportDir)) {
+        await unlink(join(reportDir, file));
+      }
+      await rmdir(reportDir);
+    }
   });
 
   it("runs the full mock benchmark and writes JSON + Markdown reports", async () => {
