@@ -9,6 +9,7 @@ import { buildForgeMessages } from "../../../lib/stepfun-prompts";
 import { BlueprintIntegrityError, validateBlueprintIntegrity } from "../../../lib/validate-blueprint";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {

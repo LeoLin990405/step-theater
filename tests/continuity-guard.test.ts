@@ -70,6 +70,39 @@ describe("continuity guard", () => {
     expect(result.violations).toContain("presentedClueId: clue clue_micro_shear is not unlocked");
   });
 
+  it("blocks dialogue from unlocking the puzzle reward until the puzzle is solved", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_puzzle_gate");
+    const rewardId = blueprint.puzzle.unlocksClueId;
+
+    const blocked = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ unlockedClueIds: [rewardId] }),
+      "Ask about the locked cutter cage",
+    );
+
+    expect(blocked.sanitizedBeat.unlockedClueIds).toEqual([]);
+    expect(blocked.nextLedger.unlockedClueIds).not.toContain(rewardId);
+    expect(blocked.violations).toContain(
+      `unlockedClueIds: puzzle reward ${rewardId} cannot unlock before puzzle is solved`,
+    );
+
+    const solvedLedger = { ...ledger, puzzleSolved: true };
+    const allowed = applyContinuityGuard(
+      blueprint,
+      solvedLedger,
+      rawBeat({ unlockedClueIds: [rewardId] }),
+      "Follow up on the solved relay puzzle",
+    );
+
+    expect(allowed.sanitizedBeat.unlockedClueIds).toEqual([rewardId]);
+    expect(allowed.nextLedger.unlockedClueIds).toContain(rewardId);
+    expect(allowed.violations).not.toContain(
+      `unlockedClueIds: puzzle reward ${rewardId} cannot unlock before puzzle is solved`,
+    );
+  });
+
   it("reports every out-of-range composure delta that it clamps", () => {
     const blueprint = getFlagshipCase("last-signal-deck-4");
     const ledger = createInitialLedger(blueprint, "session_composure_bounds");

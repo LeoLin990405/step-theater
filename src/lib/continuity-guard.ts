@@ -52,6 +52,12 @@ export function applyContinuityGuard(
       violations.push(`unlockedClueIds: unknown clue ${clueId}`);
       continue;
     }
+    if (clueId === blueprint.puzzle.unlocksClueId && !ledger.puzzleSolved) {
+      violations.push(
+        `unlockedClueIds: puzzle reward ${clueId} cannot unlock before puzzle is solved`,
+      );
+      continue;
+    }
     if (unlockedClueIds.has(clueId)) {
       violations.push(`unlockedClueIds: clue ${clueId} is already unlocked`);
       continue;

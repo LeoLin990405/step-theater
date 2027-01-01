@@ -34,10 +34,10 @@
   - `buildCompactTurnDigest(ledger: SessionLedger): string` exported from `src/lib/stepfun-prompts.ts`
   - `maxDuration = 60` exported from `turn/route.ts`, `accuse/route.ts`, and `forge/route.ts`
 
-- [ ] **Step 1: Write failing tests for Review Focus #1 (puzzle-clue guard), #2 (`maxDuration === 60`), and #3 (`stepfun-prompts.test.ts` asserting compact digest + clue gating sections + all 3 puzzle kinds in Forge prompt)**
-- [ ] **Step 2: Run `pnpm test` to verify new tests fail**
-- [ ] **Step 3: Implement guard update in `continuity-guard.ts`, prompt overhaul in `stepfun-prompts.ts`, `maxDuration = 60` across the 3 AI route handlers, and `vercel.json`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests for Review Focus #1 (puzzle-clue guard), #2 (`maxDuration === 60`), and #3 (`stepfun-prompts.test.ts` asserting compact digest + clue gating sections + all 3 puzzle kinds in Forge prompt)**
+- [x] **Step 2: Run `pnpm test` to verify new tests fail**
+- [x] **Step 3: Implement guard update in `continuity-guard.ts`, prompt overhaul in `stepfun-prompts.ts`, `maxDuration = 60` across the 3 AI route handlers, and `vercel.json`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: harden puzzle-clue guard, compact Step 5 prompts, and 60s serverless timeouts"`
 
 ---

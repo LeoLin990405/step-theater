@@ -11,6 +11,7 @@ import { buildAccusationMessages } from "../../../../lib/stepfun-prompts";
 import { gradeAccusation } from "../../../../lib/verdict";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {

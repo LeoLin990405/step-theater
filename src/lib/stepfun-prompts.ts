@@ -1,4 +1,4 @@
-import type { AccusationResult, CaseBlueprint, SessionLedger } from "./schema";
+import type { AccusationResult, CaseBlueprint, Clue, SessionLedger } from "./schema";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -22,7 +22,138 @@ Return only one raw JSON object. Never use markdown fences or commentary.
 Use only IDs that exist in the supplied case. Never reveal hiddenTruth, secretTruth, motive, or puzzle.solution in dialogue.
 Keep dialogue under 480 characters. Provide 2 or 3 valid choices.
 Only emit contradictionVerified when the current action presents the matching unlocked clue to the matching suspect and that contradiction has not already been verified.
-Clamp composure deltas to [-35, +15]. Do not re-unlock clues already present in the ledger.`;
+Clamp composure deltas to [-35, +15]. Do not re-unlock clues already present in the ledger.
+The puzzle reward is gated: never include it in unlockedClueIds while puzzleSolved is false. Only the deterministic puzzle-solving endpoint may unlock it.
+Use the compact turn digest, clue-state sections, contradiction trigger table, and suspect voice guidelines below instead of inventing continuity.`;
+
+const VOICE_GUIDELINES = [
+  {
+    label: "Measured and procedural",
+    direction: "Use clipped sentences, timestamps, and technical defensiveness.",
+  },
+  {
+    label: "Clinical and evasive",
+    direction: "Use precise observations, qualified answers, and controlled misdirection.",
+  },
+  {
+    label: "Warm and deferential",
+    direction: "Use courteous phrasing, small omissions, and anxious attempts to please.",
+  },
+] as const;
+
+function compactText(value: string, maxLength: number): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function formatClue(clue: Clue, includeSummary: boolean): string {
+  const details = includeSummary ? ` | ${compactText(clue.summary, 220)}` : "";
+  return `- ${clue.id} | ${clue.title} | ${clue.location}${details}`;
+}
+
+export function buildCompactTurnDigest(ledger: SessionLedger): string {
+  const lines = [...ledger.history]
+    .sort((left, right) => left.turn - right.turn)
+    .map((entry) => {
+      const presented = entry.presentedClueId ? compactText(entry.presentedClueId, 120) : "—";
+      return [
+        `Turn ${entry.turn}`,
+        compactText(entry.playerAction, 140),
+        presented,
+        compactText(entry.beat.speakerName, 80),
+        compactText(entry.beat.dialogue, 240),
+      ].join(" | ");
+    });
+
+  return lines.length > 0 ? lines.join("\n") : "No turns recorded.";
+}
+
+function buildClueSections(blueprint: CaseBlueprint, ledger: SessionLedger): string[] {
+  const unlocked = new Set(ledger.unlockedClueIds);
+  const puzzleRewardId = blueprint.puzzle.unlocksClueId;
+  const unlockedClues = blueprint.clues.filter(
+    (clue) => unlocked.has(clue.id) && clue.id !== puzzleRewardId,
+  );
+  const investigationLockedClues = blueprint.clues.filter(
+    (clue) => !unlocked.has(clue.id) && clue.id !== puzzleRewardId,
+  );
+  const puzzleClue = blueprint.clues.find((clue) => clue.id === puzzleRewardId);
+
+  return [
+    "UNLOCKED_CLUES",
+    ...(unlockedClues.length > 0
+      ? unlockedClues.map((clue) => formatClue(clue, true))
+      : ["- None"]),
+    "",
+    "INVESTIGATION_LOCKED_CLUES",
+    ...(investigationLockedClues.length > 0
+      ? investigationLockedClues.map((clue) => formatClue(clue, false))
+      : ["- None"]),
+    "",
+    "PUZZLE_GATED_CLUE",
+    puzzleClue
+      ? `${formatClue(puzzleClue, false)} | puzzleSolved=${ledger.puzzleSolved} | Only /api/puzzle/solve may unlock this clue`
+      : "- Unknown puzzle reward",
+    "",
+  ];
+}
+
+function buildContradictionTable(blueprint: CaseBlueprint, ledger: SessionLedger): string[] {
+  const verified = new Set(ledger.verifiedContradictionIds);
+  const unlocked = new Set(ledger.unlockedClueIds);
+  const unverified = blueprint.hiddenTruth.keyContradictions.filter(
+    (contradiction) => !verified.has(contradiction.id),
+  );
+
+  return [
+    "UNVERIFIED_CONTRADICTIONS",
+    "ID | Suspect | Clue | Required trigger | Truth",
+    ...(unverified.length > 0
+      ? unverified.map((contradiction) => {
+          const clueState = unlocked.has(contradiction.clueId) ? "clue unlocked" : "clue locked";
+          return `${contradiction.id} | ${contradiction.suspectId} | ${contradiction.clueId} | Present ${contradiction.clueId} to ${contradiction.suspectId} (${clueState}) | ${compactText(contradiction.summary, 240)}`;
+        })
+      : ["- None"]),
+    "",
+  ];
+}
+
+function buildVoiceGuidelines(blueprint: CaseBlueprint): string[] {
+  return [
+    "SUSPECT_VOICE_GUIDELINES",
+    ...blueprint.suspects.map((suspect, index) => {
+      const voice = VOICE_GUIDELINES[index % VOICE_GUIDELINES.length];
+      return `- ${suspect.name} (${suspect.role}) — Voice: ${voice.label}. ${voice.direction} Public alibi: ${compactText(suspect.publicAlibi, 260)}`;
+    }),
+    "Keep each suspect's vocabulary, sentence rhythm, and evasion distinct.",
+    "",
+  ];
+}
+
+function buildLedgerSummary(ledger: SessionLedger): string[] {
+  const verified =
+    ledger.verifiedContradictionIds.length > 0 ? ledger.verifiedContradictionIds.join(", ") : "none";
+  const composure = Object.entries(ledger.suspectComposure)
+    .map(([suspectId, value]) => `${suspectId}=${value}`)
+    .join(", ");
+
+  return [
+    "CURRENT_STATE",
+    `Turn: ${ledger.turn}`,
+    `Puzzle solved: ${ledger.puzzleSolved}`,
+    `Verified contradictions: ${verified}`,
+    `Composure: ${composure || "none"}`,
+    "Recorded statements:",
+    ...(ledger.statements.length > 0
+      ? ledger.statements.map(
+          (statement) =>
+            `- Turn ${statement.turn} | ${statement.speakerName} (${statement.suspectId}) | ${compactText(statement.quote, 240)}`,
+        )
+      : ["- None"]),
+    "",
+  ];
+}
 
 export function buildTurnMessages(
   blueprint: CaseBlueprint,
@@ -32,7 +163,19 @@ export function buildTurnMessages(
   return [
     {
       role: "system",
-      content: `${DIRECTOR_RULES}\n\nServer-authoritative case:\n${JSON.stringify(blueprint)}\n\nCurrent ledger:\n${JSON.stringify(ledger)}`,
+      content: [
+        DIRECTOR_RULES,
+        "",
+        "Server-authoritative case:",
+        JSON.stringify(blueprint),
+        "",
+        ...buildLedgerSummary(ledger),
+        ...buildClueSections(blueprint, ledger),
+        ...buildContradictionTable(blueprint, ledger),
+        ...buildVoiceGuidelines(blueprint),
+        "COMPACT_TURN_DIGEST",
+        buildCompactTurnDigest(ledger),
+      ].join("\n"),
     },
     {
       role: "user",
@@ -68,8 +211,15 @@ export function buildForgeMessages(premise: string): ChatMessage[] {
       role: "system",
       content: `Compile a playable structured-state noir mystery from one premise. Return only raw JSON matching the requested schema.
 Requirements: exactly 3 distinct suspects, 5 to 7 clues, at least 2 clues with startsUnlocked true, exactly 2 key contradictions, one inline puzzle whose solution is derivable from an unlocked clue, and a culprit that exists in suspects.
-Set the top-level theme field exactly to "theme": "custom_noir" for every forged episode, regardless of the premise setting.
+Set the top-level theme field exactly to "theme": "custom_noir" for every forged episode, regardless of the premise setting. Never emit maritime_noir, gallery_noir, or train_noir for a forged case.
 Every suspectId, clueId, hintClueId, unlocksClueId, and contradiction ID must be internally consistent. The puzzle reward must be locked initially.
+Give the three suspects distinct voices, vocabularies, alibis, and reasons to evade.
+
+Choose exactly one puzzle kind that best fits the premise:
+- code_lock: use a short numeric or alphanumeric solution explicitly derivable from an unlocked clue; write a prompt that tells the player which clue to read.
+- switch_board: use a binary switch sequence as the solution; describe the ordered circuits and states in the prompt so the player can derive the sequence from an unlocked clue.
+- redacted_doc: include 3 to 5 redactedLines with id, text, and hiddenStamp; the solution must be assembled from those hidden stamps and an unlocked clue, while the prompt explains the reveal mechanic without printing the solution.
+For every kind, keep the solution server-only, make the hint fair, and ensure unlocksClueId references a locked clue.
 Write rich atmospheric English prose. Do not use markdown fences.`,
     },
     {

@@ -2,8 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getCase } from "../src/app/api/cases/[id]/route";
 import { POST as caseFromToken } from "../src/app/api/cases/from-token/route";
 import { GET as getCases } from "../src/app/api/cases/route";
-import { POST as accuse } from "../src/app/api/director/accuse/route";
-import { POST as turn } from "../src/app/api/director/turn/route";
+import {
+  POST as accuse,
+  maxDuration as accuseMaxDuration,
+} from "../src/app/api/director/accuse/route";
+import {
+  POST as turn,
+  maxDuration as turnMaxDuration,
+} from "../src/app/api/director/turn/route";
+import { POST as forge, maxDuration as forgeMaxDuration } from "../src/app/api/forge/route";
 import { GET as health } from "../src/app/api/health/route";
 import { POST as solvePuzzle } from "../src/app/api/puzzle/solve/route";
 import { getFlagshipCase } from "../src/cases";
@@ -37,6 +44,12 @@ describe("Step Theater API routes", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it("allows live Step 5 routes enough serverless time to finish", () => {
+    expect(turnMaxDuration).toBeGreaterThanOrEqual(60);
+    expect(accuseMaxDuration).toBeGreaterThanOrEqual(60);
+    expect(forgeMaxDuration).toBeGreaterThanOrEqual(60);
   });
 
   it("reports health, mock mode, and configured state without leaking credentials", async () => {
