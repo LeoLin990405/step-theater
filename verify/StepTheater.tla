@@ -104,15 +104,17 @@ AccuseSolved ==
   /\ verifiedContradictions # {}
   /\ outcome' = "solved"
   /\ verdictSealed' = TRUE
+  /\ clientVisibleSecrets' = {"hiddenTruth"}
   /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                 composure, presentedClueId, clientVisibleSecrets>>
+                 composure, presentedClueId>>
 
 AccuseCold ==
   /\ ~verdictSealed
   /\ outcome' = "cold_case"
   /\ verdictSealed' = TRUE
+  /\ clientVisibleSecrets' = {"hiddenTruth"}
   /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                 composure, presentedClueId, clientVisibleSecrets>>
+                 composure, presentedClueId>>
 
 ReplayCase ==
   /\ verdictSealed
@@ -138,7 +140,7 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
-InvSecretIsolation == clientVisibleSecrets = {}
+InvSecretIsolation == (~verdictSealed) => (clientVisibleSecrets = {})
 
 InvPuzzleGate == PuzzleReward \in unlockedClues => puzzleSolved
 
