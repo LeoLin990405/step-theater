@@ -44,8 +44,12 @@ const VOICE_GUIDELINES = [
   },
 ] as const;
 
+function normalizeText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
 function compactText(value: string, maxLength: number): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
+  const normalized = normalizeText(value);
   if (normalized.length <= maxLength) return normalized;
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }
@@ -56,10 +60,11 @@ function formatClue(clue: Clue, includeSummary: boolean): string {
 }
 
 export function buildCompactTurnDigest(ledger: SessionLedger): string {
-  const lines = [...ledger.history]
-    .sort((left, right) => left.turn - right.turn)
-    .map((entry) => {
-      const presented = entry.presentedClueId ? compactText(entry.presentedClueId, 120) : "—";
+  const history = [...ledger.history].sort((left, right) => left.turn - right.turn);
+  const recentStart = Math.max(0, history.length - 6);
+  const lines = history.map((entry, index) => {
+    const presented = entry.presentedClueId ? compactText(entry.presentedClueId, 120) : "—";
+    if (history.length <= 7) {
       return [
         `Turn ${entry.turn}`,
         compactText(entry.playerAction, 140),
@@ -67,7 +72,23 @@ export function buildCompactTurnDigest(ledger: SessionLedger): string {
         compactText(entry.beat.speakerName, 80),
         compactText(entry.beat.dialogue, 240),
       ].join(" | ");
-    });
+    }
+    if (index < recentStart) {
+      return [
+        `Turn ${entry.turn}`,
+        compactText(entry.beat.speakerName, 80),
+        presented,
+        compactText(entry.beat.dialogue, 64),
+      ].join(" | ");
+    }
+    return [
+      `Turn ${entry.turn}`,
+      normalizeText(entry.playerAction),
+      presented,
+      compactText(entry.beat.speakerName, 80),
+      compactText(entry.beat.dialogue, 150),
+    ].join(" | ");
+  });
 
   return lines.length > 0 ? lines.join("\n") : "No turns recorded.";
 }
@@ -149,10 +170,13 @@ function buildLedgerSummary(ledger: SessionLedger): string[] {
     `Composure: ${composure || "none"}`,
     "Recorded statements:",
     ...(ledger.statements.length > 0
-      ? ledger.statements.map(
-          (statement) =>
-            `- Turn ${statement.turn} | ${statement.speakerName} (${statement.suspectId}) | ${compactText(statement.quote, 240)}`,
-        )
+      ? [...ledger.statements]
+          .sort((left, right) => left.turn - right.turn)
+          .slice(-8)
+          .map(
+            (statement) =>
+              `- Turn ${statement.turn} | ${statement.speakerName} (${statement.suspectId}) | ${compactText(statement.quote, 140)}`,
+          )
       : ["- None"]),
     "",
   ];

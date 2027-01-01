@@ -26,6 +26,45 @@ function section(content: string, start: string, end?: string): string {
   return end ? (afterStart.split(end)[0] ?? "") : afterStart;
 }
 
+function normalize(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function compact(value: string, maxLength: number): string {
+  const normalized = normalize(value);
+  return normalized.length <= maxLength
+    ? normalized
+    : `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function historyWithLongTurns(count: number): SessionLedger["history"] {
+  return Array.from({ length: count }, (_, turn) => ({
+    turn,
+    playerAction: `ACTION_${turn}_${"x".repeat(180)}`,
+    presentedClueId: turn % 2 === 0 ? `clue_${turn}` : undefined,
+    beat: beat({
+      speakerId: turn % 2 === 0 ? "suspect_voss" : "suspect_lind",
+      speakerName: turn % 2 === 0 ? "Henrik Voss" : "Dr. Clara Lind",
+      dialogue: `DIALOGUE_${turn}_${"y".repeat(360)}`,
+    }),
+  }));
+}
+
+function legacyDigest(ledger: SessionLedger): string {
+  return [...ledger.history]
+    .sort((left, right) => left.turn - right.turn)
+    .map((entry) =>
+      [
+        `Turn ${entry.turn}`,
+        compact(entry.playerAction, 140),
+        entry.presentedClueId ? compact(entry.presentedClueId, 120) : "—",
+        compact(entry.beat.speakerName, 80),
+        compact(entry.beat.dialogue, 240),
+      ].join(" | "),
+    )
+    .join("\n");
+}
+
 describe("Step 5 prompt craft", () => {
   it("builds a chronological compact turn digest instead of serialized history", () => {
     const ledger: SessionLedger = {
@@ -65,6 +104,82 @@ describe("Step 5 prompt craft", () => {
         "Turn 2 | Press Voss on the lift | clue_burnt_relay | Henrik Voss | The lift was silent.",
       ].join("\n"),
     );
+  });
+
+  it("keeps seven-turn digests byte-for-byte compatible with the legacy format", () => {
+    const ledger: SessionLedger = {
+      ...createInitialLedger(blueprint, "session_prompt_seven_turn_boundary"),
+      history: historyWithLongTurns(7).reverse(),
+    };
+
+    expect(buildCompactTurnDigest(ledger)).toBe(legacyDigest(ledger));
+  });
+
+  it("compresses fifteen turns into chronological anchors plus six full recent turns", () => {
+    const history = historyWithLongTurns(15);
+    const ledger: SessionLedger = {
+      ...createInitialLedger(blueprint, "session_prompt_fifteen_turns"),
+      history: [...history].reverse(),
+    };
+    const digest = buildCompactTurnDigest(ledger);
+    const lines = digest.split("\n");
+    const turns = lines.map((line) => Number(line.match(/^Turn (\d+)/)?.[1]));
+
+    expect(turns).toEqual(Array.from({ length: 15 }, (_, turn) => turn));
+    for (const [index, line] of lines.entries()) {
+      const parts = line.split(" | ");
+      if (index < 9) {
+        expect(parts).toHaveLength(4);
+        expect(parts[0]).toBe(`Turn ${index}`);
+        expect(parts[3]?.length).toBeLessThanOrEqual(64);
+        expect(line).not.toContain(`ACTION_${index}_`);
+      } else {
+        expect(parts).toHaveLength(5);
+        expect(parts[1]).toBe(normalize(history[index]?.playerAction ?? ""));
+        expect(parts[4]?.length).toBeLessThanOrEqual(150);
+        expect(parts[4]).not.toBe(history[index]?.beat.dialogue);
+      }
+    }
+
+    const legacy = legacyDigest(ledger);
+    expect(digest.length).toBeLessThan(legacy.length * 0.55);
+    expect(Math.ceil(digest.length / 4)).toBeLessThan(Math.ceil(legacy.length / 4) * 0.55);
+  });
+
+  it("caps recorded statements to the latest eight with 140-character quotes", () => {
+    const ledger: SessionLedger = {
+      ...createInitialLedger(blueprint, "session_prompt_statement_cap"),
+      statements: Array.from({ length: 12 }, (_, turn) => ({
+        turn,
+        suspectId: "suspect_voss",
+        speakerName: "Henrik Voss",
+        quote: `QUOTE_${turn}_${"q".repeat(200)}`,
+      })),
+    };
+    const content = buildTurnMessages(blueprint, ledger, { action: "Continue" })[1]?.content ?? "";
+    const recorded = section(content, "Recorded statements:", "CLUE_SECTIONS");
+    const statementTurns = [...recorded.matchAll(/^- Turn (\d+)/gm)].map((match) => Number(match[1]));
+    const quoteLines = recorded.split("\n").filter((line) => line.startsWith("- Turn "));
+
+    expect(statementTurns).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(recorded).not.toContain("Turn 3 |");
+    for (const line of quoteLines) {
+      expect(line.split(" | ")[2]?.length).toBeLessThanOrEqual(140);
+    }
+  });
+
+  it("keeps Message 0 identical for initial and fifteen-turn ledgers", () => {
+    const initialLedger = createInitialLedger(blueprint, "session_prompt_immutable_prefix");
+    const laterLedger: SessionLedger = {
+      ...initialLedger,
+      turn: 15,
+      history: historyWithLongTurns(15),
+    };
+    const initial = buildTurnMessages(blueprint, initialLedger, { action: "Begin" });
+    const later = buildTurnMessages(blueprint, laterLedger, { action: "Continue" });
+
+    expect(later[0]).toEqual(initial[0]);
+    expect(later[0]?.content).toBe(initial[0]?.content);
   });
 
   it("separates unlocked, investigation-locked, and puzzle-gated clues", () => {
