@@ -670,6 +670,14 @@ export function StageShell({ session }: { session: StoredSession }) {
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={openMobileLedger}
+                className="border border-amber-spot bg-stage-surface px-3 py-2 text-sm text-stage-chalk hover:bg-amber-spot/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot lg:hidden"
+              >
+                Evidence · {caseView.clues.length}
+                {unreadCount > 0 ? ` · ${unreadCount} new` : ""}
+              </button>
               {selectedClue && (
                 <button
                   type="button"
@@ -712,15 +720,6 @@ export function StageShell({ session }: { session: StoredSession }) {
           />
         </aside>
       </main>
-
-      <button
-        type="button"
-        onClick={openMobileLedger}
-        className="fixed bottom-24 right-4 z-30 border border-amber-spot bg-stage-surface px-4 py-3 text-sm text-stage-chalk shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot lg:hidden"
-      >
-        Evidence · {caseView.clues.length}
-        {unreadCount > 0 ? ` · ${unreadCount} new` : ""}
-      </button>
 
       {mobileLedgerOpen && (
         <div className="fixed inset-0 z-40 flex items-end bg-stage-ink/80 lg:hidden" role="presentation" onClick={() => setMobileLedgerOpen(false)}>

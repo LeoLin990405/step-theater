@@ -87,6 +87,24 @@ describe("Step 5 prompt craft", () => {
     expect(content).not.toContain('"playerAction"');
   });
 
+  it("includes the unlocked puzzle reward with its full summary after solving", () => {
+    const reward = blueprint.clues.find((clue) => clue.id === blueprint.puzzle.unlocksClueId);
+    expect(reward).toBeDefined();
+    const ledger: SessionLedger = {
+      ...createInitialLedger(blueprint, "session_prompt_solved_puzzle"),
+      puzzleSolved: true,
+      unlockedClueIds: [
+        ...createInitialLedger(blueprint, "session_prompt_solved_puzzle").unlockedClueIds,
+        blueprint.puzzle.unlocksClueId,
+      ],
+    };
+    const content = buildTurnMessages(blueprint, ledger, { action: "Inspect the reward clue" })[0]?.content ?? "";
+    const unlocked = section(content, "UNLOCKED_CLUES", "INVESTIGATION_LOCKED_CLUES");
+
+    expect(unlocked).toContain(blueprint.puzzle.unlocksClueId);
+    expect(unlocked).toContain(reward?.summary ?? "");
+  });
+
   it("provides an unverified contradiction trigger table and distinct suspect voices", () => {
     const ledger: SessionLedger = {
       ...createInitialLedger(blueprint, "session_prompt_voices"),

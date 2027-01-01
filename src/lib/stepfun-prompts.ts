@@ -73,7 +73,7 @@ function buildClueSections(blueprint: CaseBlueprint, ledger: SessionLedger): str
   const unlocked = new Set(ledger.unlockedClueIds);
   const puzzleRewardId = blueprint.puzzle.unlocksClueId;
   const unlockedClues = blueprint.clues.filter(
-    (clue) => unlocked.has(clue.id) && clue.id !== puzzleRewardId,
+    (clue) => unlocked.has(clue.id) && (clue.id !== puzzleRewardId || ledger.puzzleSolved),
   );
   const investigationLockedClues = blueprint.clues.filter(
     (clue) => !unlocked.has(clue.id) && clue.id !== puzzleRewardId,

@@ -336,6 +336,19 @@ describe("Task 9 noir stage polish", () => {
     expect(markup).not.toContain("Copy Episode Link");
   });
 
+  it("keeps the mobile evidence trigger inline with the action controls", () => {
+    const session = createStoredSession(caseView);
+    const markup = renderToStaticMarkup(<StageShell session={session} />);
+    const formStart = markup.indexOf("<form");
+    const formEnd = markup.indexOf("</form>");
+    const evidenceTrigger = markup.indexOf("Evidence ·");
+
+    expect(markup).not.toContain("fixed bottom-24 right-4");
+    expect(formStart).toBeGreaterThan(-1);
+    expect(evidenceTrigger).toBeGreaterThan(formStart);
+    expect(evidenceTrigger).toBeLessThan(formEnd);
+  });
+
   it("offers a copyable episode link only for sealed custom cases", () => {
     const session = createStoredSession(caseView, "sealed-case-token");
     const markup = renderToStaticMarkup(<StageShell session={session} />);
