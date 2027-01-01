@@ -38,12 +38,12 @@
   - `score`: if `correctCulprit`: `60 + Math.round((40 * covered.length) / culpritContradictions.length)` (range `60..100`, reaches `100` iff all culprit contradictions covered); if `!correctCulprit`: `covered.length === 0 ? 0 : Math.round((35 * covered.length) / culpritContradictions.length)` (range `0..35`, strictly `< 60`, so `solved >= 61 > partial_correct(60) > partial_wrong(1..35) > cold_case(0)`!).
   - `outcome`: `correctCulprit && covered.length > 0 ? "solved" : (correctCulprit || covered.length > 0 ? "partial" : "cold_case")`.
 
-- [ ] **Step 1: Write `verify/spec.md` with all 4 mandatory sections**
-- [ ] **Step 2: Write `verify/verify_verdict_z3.py` (`--mode v1` and `--mode v2`) and run `--mode v1` via `python3 ~/.agents/skills/verification-first/scripts/vf.py python verify/verify_verdict_z3.py --mode v1` to confirm exact `SAT_COUNTEREXAMPLE`**
-- [ ] **Step 3: TDD-Red Gate — Write `tests/verdict.test.ts` reproducing the exact Z3 counterexamples against unmodified `src/lib/verdict.ts` and confirm `pnpm test` FAILS on them**
-- [ ] **Step 4: Apply minimal v2 fix to `src/lib/verdict.ts` (and update any affected expectations in `tests/api-routes.test.ts` / `tests/mock-director.test.ts`), confirm `pnpm test` PASSES and `verify_verdict_z3.py --mode v2` returns `PROVED_UNSAT`**
-- [ ] **Step 5: Implement `verify/verify_scoring_sympy.py` (`SYMBOLIC_PROVED`) and `verify/lean/StepTheaterProofs.lean` (`lake build`, 0 `sorry`, `PROVED_LEAN`) and verify both pass**
-- [ ] **Step 6: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write `verify/spec.md` with all 4 mandatory sections**
+- [x] **Step 2: Write `verify/verify_verdict_z3.py` (`--mode v1` and `--mode v2`) and run `--mode v1` via `python3 ~/.agents/skills/verification-first/scripts/vf.py python verify/verify_verdict_z3.py --mode v1` to confirm exact `SAT_COUNTEREXAMPLE`**
+- [x] **Step 3: TDD-Red Gate — Write `tests/verdict.test.ts` reproducing the exact Z3 counterexamples against unmodified `src/lib/verdict.ts` and confirm `pnpm test` FAILS on them**
+- [x] **Step 4: Apply minimal v2 fix to `src/lib/verdict.ts` (and update any affected expectations in `tests/api-routes.test.ts` / `tests/mock-director.test.ts`), confirm `pnpm test` PASSES and `verify_verdict_z3.py --mode v2` returns `PROVED_UNSAT`**
+- [x] **Step 5: Implement `verify/verify_scoring_sympy.py` (`SYMBOLIC_PROVED`) and `verify/lean/StepTheaterProofs.lean` (`lake build`, 0 `sorry`, `PROVED_LEAN`) and verify both pass**
+- [x] **Step 6: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat(verify): add spec, CEGIS verdict fix, Z3 SMT, SymPy, and Lean 4 proofs (0 sorry)"`
 
 ---

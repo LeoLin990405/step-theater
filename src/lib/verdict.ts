@@ -8,22 +8,29 @@ export function gradeAccusation(
   narrativeExplanation?: string,
 ): AccusationResult {
   const correctCulprit = accusation.suspectId === blueprint.hiddenTruth.culpritId;
-  const supportingClueIds = accusation.clueIds.filter((clueId) =>
-    ledger.unlockedClueIds.includes(clueId),
+  const supportingClueIds = [
+    ...new Set(
+      accusation.clueIds.filter((clueId) => ledger.unlockedClueIds.includes(clueId)),
+    ),
+  ];
+  const culpritContradictions = blueprint.hiddenTruth.keyContradictions.filter(
+    (contradiction) => contradiction.suspectId === blueprint.hiddenTruth.culpritId,
   );
-  const covered = blueprint.hiddenTruth.keyContradictions.filter(
-    (contradiction) =>
-      contradiction.suspectId === blueprint.hiddenTruth.culpritId &&
-      supportingClueIds.includes(contradiction.clueId),
+  const relevantContradictions =
+    culpritContradictions.length > 0
+      ? culpritContradictions
+      : blueprint.hiddenTruth.keyContradictions;
+  const covered = relevantContradictions.filter((contradiction) =>
+    supportingClueIds.includes(contradiction.clueId),
   );
-  const missed = blueprint.hiddenTruth.keyContradictions.filter(
+  const missed = relevantContradictions.filter(
     (contradiction) => !covered.some((item) => item.id === contradiction.id),
   );
-  const score = Math.min(
-    100,
-    (correctCulprit ? 60 : 15) +
-      Math.round((40 * covered.length) / blueprint.hiddenTruth.keyContradictions.length),
-  );
+  const score = correctCulprit
+    ? 60 + Math.round((40 * covered.length) / relevantContradictions.length)
+    : covered.length === 0
+      ? 0
+      : Math.round((35 * covered.length) / relevantContradictions.length);
   const outcome: AccusationResult["outcome"] =
     correctCulprit && covered.length > 0
       ? "solved"
