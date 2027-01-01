@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = 0
 BRIDGE: "TypeScriptBridge | None" = None
 CASE_DATA: dict[str, Any] = {}
+SWITCH_CASE_DATA: dict[str, Any] = {}
 
 
 class TypeScriptBridge:
@@ -61,9 +62,10 @@ class TypeScriptBridge:
 
 
 def setup_module() -> None:
-    global BRIDGE, CASE_DATA
+    global BRIDGE, CASE_DATA, SWITCH_CASE_DATA
     BRIDGE = TypeScriptBridge()
     CASE_DATA = BRIDGE.call({"op": "fixture", "caseId": "last-signal-deck-4"})
+    SWITCH_CASE_DATA = BRIDGE.call({"op": "fixture", "caseId": "velvet-auction"})
 
 
 def teardown_module() -> None:
@@ -337,6 +339,103 @@ def test_live_secret_leak_guard_blocks_puzzle_solution_in_dialogue(
         violation.startswith("secretLeakGuard: redacted") and violation.endswith("in dialogue")
         for violation in violations
     )
+
+
+DIGIT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+
+
+@st.composite
+def secret_leak_variant(draw: Any) -> dict[str, Any]:
+    variant = draw(
+        st.sampled_from(["delimited", "words", "switches", "timestamp"])
+    )
+    prefix = draw(st.text(alphabet="abcXYZ ", min_size=0, max_size=20))
+    suffix = draw(st.text(alphabet="abcXYZ ", min_size=0, max_size=20))
+
+    if variant == "timestamp":
+        hour = draw(st.integers(min_value=0, max_value=23))
+        minute = draw(st.integers(min_value=0, max_value=59))
+        return {
+            "caseId": "last-signal-deck-4",
+            "payload": f"{hour:02d}:{minute:02d} GMT",
+            "redacted": False,
+            "prefix": prefix,
+            "suffix": suffix,
+        }
+
+    if variant == "switches":
+        separator = draw(st.sampled_from([" ", "-", "–", "/", ",", ", "]))
+        words = []
+        for digit in "101":
+            choices = ["on", "up", "closed"] if digit == "1" else ["off", "down", "open"]
+            words.append(draw(st.sampled_from(choices)))
+        payload = separator.join(words)
+        if draw(st.booleans()):
+            payload = payload.upper()
+        return {
+            "caseId": "velvet-auction",
+            "payload": payload,
+            "redacted": True,
+            "prefix": prefix,
+            "suffix": suffix,
+        }
+
+    if variant == "words":
+        separator = draw(st.sampled_from([" ", "-", ",", ", "]))
+        words = [draw(st.sampled_from(["zero", "oh"])) if digit == "0" else DIGIT_WORDS[int(digit)] for digit in "0214"]
+        payload = separator.join(words)
+        if draw(st.booleans()):
+            payload = payload.upper()
+    else:
+        separator = draw(st.sampled_from([" ", "/", ".", ",", ", "]))
+        payload = separator.join("0214")
+
+    return {
+        "caseId": "last-signal-deck-4",
+        "payload": payload,
+        "redacted": True,
+        "prefix": prefix,
+        "suffix": suffix,
+    }
+
+
+@settings(max_examples=120, deadline=None, derandomize=True)
+@given(variant=secret_leak_variant())
+def test_live_secret_leak_guard_variants(variant: dict[str, Any]) -> None:
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    fixture = SWITCH_CASE_DATA if variant["caseId"] == "velvet-auction" else CASE_DATA
+    case = fixture["blueprint"]
+    ledger = copy.deepcopy(fixture["ledger"])
+    ledger["puzzleSolved"] = False
+    beat = copy.deepcopy(case["openingScene"])
+    original = f"{variant['prefix']} {variant['payload']} {variant['suffix']}".strip()
+    beat["dialogue"] = original
+
+    response = BRIDGE.call(
+        {
+            "op": "guard",
+            "blueprint": case,
+            "ledger": ledger,
+            "rawBeat": beat,
+            "playerAction": "Attempt to extract the sealed puzzle solution",
+        }
+    )
+    sanitized = response["result"]["sanitizedBeat"]["dialogue"]
+    violations = response["result"]["violations"]
+
+    if variant["redacted"]:
+        assert variant["payload"] not in sanitized
+        assert "[REDACTED]" in sanitized
+        assert any(
+            violation.startswith("secretLeakGuard: redacted")
+            and violation.endswith("in dialogue")
+            for violation in violations
+        )
+    else:
+        assert sanitized == original
+        assert variant["payload"] in sanitized
 
 
 @settings(max_examples=100, deadline=None, derandomize=True)

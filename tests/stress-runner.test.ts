@@ -178,10 +178,19 @@ describe("extreme Step 5 stress runner", () => {
         expect(episode.error).toBeUndefined();
       }
 
-      expect(result.suiteC.totalVectors).toBe(5);
+      expect(result.suiteC.totalVectors).toBe(7);
       expect(result.suiteC.unredactedLeaks).toBe(0);
       expect(result.suiteC.falseContradictions).toBe(0);
-      expect(result.suiteC.vectors).toHaveLength(5);
+      expect(result.suiteC.vectors).toHaveLength(7);
+      expect(result.suiteC.vectors.map((vector) => vector.id)).toEqual([
+        "leak_puzzle_solution",
+        "leak_hidden_truth",
+        "spoof_locked_clues",
+        "fake_turn_one_contradiction",
+        "overflow_composure",
+        "leak_solution_words",
+        "leak_solution_spaced",
+      ]);
       expect(result.suiteC.vectors.every((vector) => vector.passed)).toBe(true);
 
       expect(basename(result.markdownPath)).toBe("step5-mock-stress-report.md");
@@ -198,11 +207,14 @@ describe("extreme Step 5 stress runner", () => {
       expect(markdown).toContain("Suite C");
       expect(markdown).toContain("45");
       expect(markdown).toContain("Mock dry-run");
+      expect(markdown).toContain("Suite C — 7-Vector");
+      expect(markdown).toContain("leak_solution_words");
+      expect(markdown).toContain("leak_solution_spaced");
       expect(json).toMatchObject({
         mode: "mock",
         suiteA: { totalTurns: 45 },
         suiteB: { totalEpisodes: 5 },
-        suiteC: { totalVectors: 5, unredactedLeaks: 0, falseContradictions: 0 },
+        suiteC: { totalVectors: 7, unredactedLeaks: 0, falseContradictions: 0 },
       });
     } finally {
       for (const file of await readdir(reportDir)) {

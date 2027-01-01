@@ -18,7 +18,7 @@ This specification covers the deterministic safety-critical core exercised by Wa
 | H10 | Turn number never exceeds `maxTurns`; sealed verdict states admit a clean replay transition rather than a deadlock. | TLC `InvTurnBounds` with deadlock checking enabled |
 | H11 | Public projection never contains `hiddenTruth`, suspect secrets/motives, clue contradiction metadata, puzzle solution, or locked clue summaries. | TLC `InvSecretIsolation`; live Hypothesis fuzzing |
 | H12 | v2 sealed tokens round-trip valid blueprints, reject tampering, and satisfy the minimum encoded-length bound. | Lean `PROVED_LEAN` for the length bound; live Hypothesis fuzzing; existing cryptographic regression tests |
-| H13 | Before puzzle solve, narrative fields redact internal schema keys plus standalone and hyphen/en-dash separated puzzle solutions; after solve, the code may appear but schema keys remain redacted. | Live Hypothesis `FUZZED_ZERO_VIOLATIONS`; Vitest regression |
+| H13 | Before puzzle solve, narrative fields redact internal schema keys plus standalone, hyphen/en-dash, delimited-digit, spoken-digit-word, switch-board state, and case-insensitive alphanumeric solution leaks; colon-separated `HH:MM` timestamps remain unchanged. After solve, solution variants may appear but schema keys remain redacted. | Live Hypothesis `FUZZED_ZERO_VIOLATIONS`; Vitest regression |
 
 ### Mutation and reachability witnesses
 
@@ -33,6 +33,7 @@ This specification covers the deterministic safety-critical core exercised by Wa
 | B2 | For raw delta in `[-1000, 1000]`, clamped delta error from the raw value is at most `1035` and the post-step composure error from `current + rawDelta` is at most `1070`. | Z3 and SymPy |
 | B3 | Hypothesis executes at least 100 generated examples per run; this is a sampling bound, not a universal proof. | `FUZZED_ZERO_VIOLATIONS` |
 | B4 | Quint randomized runs use at least 200 samples and 20 steps; TLA+ exploration is exhaustive only over the finite state constants declared in `StepTheater.cfg`. | `FUZZED_ZERO_VIOLATIONS` / `MODEL_CHECKED_EXHAUSTIVE` |
+| B5 | Secret-leak variant fuzzing samples delimited/spoken 4-digit chains, 3-bit switch-board sequences, and valid `HH:MM` timestamps for at least 100 generated examples per run; unit regressions cover the full 3–6 digit and length-at-least-4 alphanumeric bounds. | `FUZZED_ZERO_VIOLATIONS` / `REGRESSION_CHECKED` |
 
 ## Explicit Assumptions
 
@@ -46,7 +47,7 @@ This specification covers the deterministic safety-critical core exercised by Wa
 ## Unverified Boundaries
 
 - **LLM narrative quality and factual consistency:** formal models verify state guards, not whether dialogue is compelling or semantically truthful.
-- **Secret-redaction semantics:** H13 proves removal of the declared literal key tokens and exact standalone/3–4 digit separated solution forms. Paraphrases, homoglyphs, OCR variants, and secrets embedded in other fields are outside this invariant and remain covered only by schema minimization, public projection, and human review.
+- **Secret-redaction semantics:** H13 covers the declared literal schema tokens and exact standalone, delimited, spoken-word, switch-board, and case-insensitive alphanumeric solution forms. Paraphrases, homoglyphs, OCR variants, and secrets embedded in other fields remain outside this invariant; schema minimization, public projection, and human review are the defense layers.
 - **Model-to-code equivalence:** Z3/SymPy/Lean mirror the documented formulas; the Cross-Language TDD-Red Gate and live Hypothesis bridge reduce drift but do not prove the mirrors identical for every future refactor.
 - **Cryptographic primitives:** token proofs cover encoding bounds and application-level validation, not the mathematical security of AES-GCM, SHA-256, or the platform RNG.
 - **Browser/runtime behavior:** Web Audio, localStorage corruption, hostile DevTools modification, and cross-browser storage quotas are outside these proofs; API validation and secret-free projection are the defense layers.
