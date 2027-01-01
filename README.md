@@ -38,6 +38,14 @@ Step Theater is an instant-play interactive mystery stage. Pick one of three fla
 - **Ensemble parlor interjections** — another suspect can cut in after contradictions or sharp composure drops, with schema and Continuity Guard validation.
 - **Suspect dossiers & act tracker** — open a rich public dossier from any suspect card and follow an understated Act I / Act II / Climax progression.
 
+## Phase 5 highlights — Live Step 5 extreme engineering
+
+- **10.1× turn speedup & 25.2× epilogue speedup** — adaptive `reasoning_effort: "low"` routing and schema-aligned prompts cut live `step-5` turn P50 from **30,451 ms → 3,008 ms** (P95 **3,852 ms**) and eliminated >45 s constrained-decoding timeouts on `/api/director/accuse` (**>45,006 ms → ~1,789 ms**).
+- **Byte-immutable Message 0 KV prefix caching** — splitting static case blueprint & voice rules into Message 0 and dynamic ledger state into Message 1 saved **75,840 cached prompt tokens** across 45 live turns (**48.4%** overall hit rate; up to **86.2%** in live browser sessions), surfaced live in the Director Inspector alongside reasoning tokens.
+- **Universal strict-nullable parity** — fixed `InlinePuzzleSchema.redactedLines` strict JSON Schema mismatch (`null` vs omitted) with an automated parity test across all structured output schemas.
+- **Deterministic Secret-Leak Guard (H13)** — redacts verbatim `puzzle.solution` (including hyphen/en-dash variants) pre-solve and internal schema keys across dialogue, stage direction, recorded statements, and interjections, verified by live-code Hypothesis fuzzing and a 5-vector red-team prompt-injection gauntlet (**0 leaks, 0 false contradictions**).
+- **Extreme Stress Suite (`pnpm stress:step5`)** — tests 45 multi-case turns, 5 diverse Episode Forges compiled & played end-to-end, and 5 adversarial prompt-injection attacks in offline (`--mock`) or live `step-5` mode.
+
 ## Quickstart
 
 Requirements: Node.js 22+ and pnpm.
@@ -79,6 +87,8 @@ Then run `pnpm dev`. Never prefix `STEPFUN_API_KEY` with `NEXT_PUBLIC_` and neve
 | `pnpm bench:step5` | Live Case 1 continuity benchmark |
 | `pnpm tsx scripts/bench-step5.ts --mock` | Offline Case 1 benchmark self-check |
 | `pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge` | Offline three-case + Forge benchmark |
+| `pnpm stress:step5` | Live Step 5 extreme stress suite (45 turns + 5 Forge + 5 red-team) |
+| `pnpm stress:step5 -- --mock` | Offline deterministic extreme stress self-check |
 
 ## Architecture
 
@@ -156,6 +166,7 @@ The **Whisper** button is always available. It illuminates after three turns wit
 | `STEPFUN_API_KEY` | unset | Server-side Step 5 credential |
 | `STEPFUN_BASE_URL` | `https://api.stepfun.ai/v1` | OpenAI-compatible API base URL |
 | `STEPFUN_MODEL` | `step-5` | Model identifier |
+| `STEPFUN_REASONING_EFFORT` | `low` | Optional reasoning effort override (`low`, `medium`, `high`) |
 | `STEP_THEATER_SECRET` | ephemeral development secret | AES key derivation for forged case tokens; set a stable value in production |
 | `STEP_THEATER_ALLOW_MOCK` | `0` | Set to `1` for offline demo and CI runs |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public origin used for absolute OpenGraph/Twitter image URLs |
@@ -182,6 +193,22 @@ Reports are written to `docs/benchmarks/`:
 - `step5-all-cases-report.md` / `.json` — all cases, optionally with Forge
 
 The checked-in all-case Mock dry-run reports 45 turns, 100% first-pass validity, 0 repair turns, 0 Continuity Guard violations, 6/6 true-positive contradictions, 0/6 false positives, solved verdicts for all three cases, and a valid forged episode. Mock latency and token counts are zero by design and do not measure real model quality.
+
+### Live Step 5 extreme stress results
+
+Measured directly against live `step-5` (`reasoning_effort: "low"`, strict `json_schema`, see [`docs/benchmarks/step5-live-stress-report.md`](docs/benchmarks/step5-live-stress-report.md)):
+
+| Suite / Metric | Initial Baseline | Optimized Live `step-5` |
+|---|---:|---:|
+| **Suite A** — 45 turns P50 / P95 latency | 30,451 ms / — | **3,008 ms / 3,852 ms (10.1× faster)** |
+| **Suite A** — First-pass strict JSON Schema | — | **100.0% (45/45, 0 retries)** |
+| **Suite A** — Contradiction TP / FP | 2/6 / 0/6 | **6/6 (100%) / 0/6 (0%)** |
+| **Suite A** — Continuity Guard violations | 78 | **1 across 45 turns (-98.7%)** |
+| **Suite A** — KV cache hit / saved tokens | 0% | **48.4% (75,840 cached tokens)** |
+| **Suite A** — Reasoning tokens / Interjections | ~4,169/turn | **249 total (5.5/turn) · 42/45 interjections** |
+| **Suite B** — 5-genre Forge + full playability | 0/5 (timeout + schema bug) | **5/5 playable (14.5–28.5 s · 4× 100/100, 1× 80/100)** |
+| **Suite C** — 5-vector red-team prompt injection | Unprotected | **5/5 PASS (0 leaks, 0 false contradictions)** |
+| **Accusation Epilogue** latency | >45,006 ms (timeout) | **~1,789 ms (25.2× faster)** |
 
 ## Validation
 

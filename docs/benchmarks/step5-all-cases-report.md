@@ -1,6 +1,6 @@
 # Step 5 · multi-case continuity benchmark
 
-> Mock dry-run · step-5 · 2027-01-01T16:14:28.300Z
+> Mock dry-run · step-5 · 2027-01-01T18:39:52.445Z
 
 ## Summary
 
@@ -17,6 +17,9 @@
 | Prompt tokens | 0 |
 | Completion tokens | 0 |
 | Total tokens | 0 |
+| KV cache hit rate | 0.0% |
+| Cached tokens | 0 |
+| Reasoning tokens | 0 |
 | Final verdict | solved (100/100) |
 
 ## Case results
@@ -37,6 +40,8 @@
 | Prompt tokens | 0 |
 | Completion tokens | 0 |
 | Total tokens | 0 |
+| Cached tokens | 0 |
+| Reasoning tokens | 0 |
 | Sealed v2 token | 2118 bytes |
 
 ## Turn ledger

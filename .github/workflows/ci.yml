@@ -41,3 +41,6 @@ jobs:
 
       - name: Run offline continuity benchmark
         run: pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
+
+      - name: Run offline extreme stress self-check
+        run: pnpm stress:step5 -- --mock
