@@ -4,6 +4,7 @@ import {
   StageBeatSchema,
   type StageBeat,
 } from "../src/lib/schema";
+import { getRuntimeConfig } from "../src/lib/config";
 import {
   Step5SchemaError,
   Step5UpstreamError,
@@ -26,11 +27,20 @@ const validBeat: StageBeat = {
   ],
 };
 
-function completion(content: string): Response {
+function completion(
+  content: string,
+  usage: Record<string, unknown> = {
+    prompt_tokens: 120,
+    completion_tokens: 80,
+    total_tokens: 200,
+    prompt_tokens_details: { cached_tokens: 96 },
+    completion_tokens_details: { reasoning_tokens: 7 },
+  },
+): Response {
   return new Response(
     JSON.stringify({
       choices: [{ message: { content } }],
-      usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 },
+      usage,
     }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
@@ -62,7 +72,13 @@ describe("Step 5 structured-output client", () => {
 
     expect(result.data).toEqual(validBeat);
     expect(result.repaired).toBe(false);
-    expect(result.usage).toEqual({ promptTokens: 120, completionTokens: 80, totalTokens: 200 });
+    expect(result.usage).toEqual({
+      promptTokens: 120,
+      completionTokens: 80,
+      totalTokens: 200,
+      cachedTokens: 96,
+      reasoningTokens: 7,
+    });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
     const init = fetchImpl.mock.calls[0]?.[1];
@@ -71,6 +87,54 @@ describe("Step 5 structured-output client", () => {
     };
     expect(body.response_format.type).toBe("json_schema");
     expect(body.response_format.json_schema?.strict).toBe(true);
+  });
+
+  it("sends reasoning effort and accepts a per-call timeout with a 45s default", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => completion(JSON.stringify(validBeat)));
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      await callStep5Structured({
+        ...options(fetchImpl),
+        reasoningEffort: "high",
+        timeoutMs: 12_345,
+      });
+      const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as {
+        reasoning_effort?: string;
+      };
+      expect(body.reasoning_effort).toBe("high");
+      expect(timeoutSpy).toHaveBeenCalledWith(12_345);
+
+      await callStep5Structured(options(fetchImpl));
+      expect(timeoutSpy).toHaveBeenCalledWith(45_000);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
+  it("extracts cached and reasoning tokens from nested or legacy usage fields", async () => {
+    const nested = vi.fn<typeof fetch>().mockResolvedValue(completion(JSON.stringify(validBeat)));
+    await expect(callStep5Structured(options(nested))).resolves.toMatchObject({
+      usage: { cachedTokens: 96, reasoningTokens: 7 },
+    });
+
+    const legacy = vi.fn<typeof fetch>().mockResolvedValue(
+      completion(JSON.stringify(validBeat), {
+        prompt_tokens: 10,
+        completion_tokens: 5,
+        total_tokens: 15,
+        cached_tokens: 4,
+      }),
+    );
+    await expect(callStep5Structured(options(legacy))).resolves.toMatchObject({
+      usage: { cachedTokens: 4, reasoningTokens: 0 },
+    });
+  });
+
+  it("reads a validated reasoning-effort environment override", () => {
+    expect(
+      getRuntimeConfig({ STEPFUN_REASONING_EFFORT: "medium" }).reasoningEffort,
+    ).toBe("medium");
+    expect(getRuntimeConfig({ STEPFUN_REASONING_EFFORT: "invalid" }).reasoningEffort).toBeUndefined();
   });
 
   it("repairs markdown-fenced JSON exactly once", async () => {
@@ -149,19 +213,61 @@ describe("Step 5 structured-output client", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("distinguishes timeout diagnostics without leaking upstream details", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(
+      new DOMException("test-key must never appear in diagnostics", "TimeoutError"),
+    );
+
+    const error = await callStep5Structured({ ...options(fetchImpl), timeoutMs: 45_000 }).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_TIMEOUT",
+      kind: "timeout",
+      retryable: true,
+    });
+    expect((error as Error).message).toMatch(/timed out after \d+ ms/);
+    expect((error as Error).message).not.toContain("test-key");
+  });
+
+  it("distinguishes network failures without leaking upstream details", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(
+      new TypeError("socket reset for test-key"),
+    );
+
+    const error = await callStep5Structured(options(fetchImpl)).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_NETWORK",
+      kind: "network",
+      retryable: true,
+    });
+    expect((error as Error).message).toMatch(/network request failed after \d+ ms/);
+    expect((error as Error).message).not.toContain("test-key");
+  });
+
   it("returns a typed retryable upstream error for rate limits", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+      new Response(JSON.stringify({ error: { message: "rate limited test-key" } }), {
         status: 429,
         headers: { "content-type": "application/json" },
       }),
     );
 
-    await expect(callStep5Structured(options(fetchImpl))).rejects.toMatchObject({
+    const error = await callStep5Structured(options(fetchImpl)).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
       name: "Step5UpstreamError",
       code: "UPSTREAM_UNAVAILABLE",
+      kind: "http",
+      status: 429,
       retryable: true,
     });
+    expect((error as Error).message).toContain("HTTP 429");
+    expect((error as Error).message).not.toContain("test-key");
     expect(Step5UpstreamError).toBeDefined();
   });
 });

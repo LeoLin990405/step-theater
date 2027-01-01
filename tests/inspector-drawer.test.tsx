@@ -9,7 +9,11 @@ import {
   projectPublicCase,
   type StageBeat,
 } from "../src/lib/schema";
-import type { TurnTelemetry } from "../src/lib/director-telemetry";
+import {
+  TokenUsageSchema,
+  summarizeTelemetry,
+  type TurnTelemetry,
+} from "../src/lib/director-telemetry";
 
 const blueprint = getFlagshipCase("last-signal-deck-4");
 const caseView = projectPublicCase(blueprint);
@@ -90,7 +94,49 @@ describe("Task 13 Director Inspector", () => {
     expect(markup).toContain("80");
     expect(markup).toContain("Total tokens");
     expect(markup).toContain("680");
+    expect(markup).toContain("KV Cache Hit Rate");
+    expect(markup).toContain("0.0%");
+    expect(markup).toContain("Reasoning Tokens");
     expect(markup).toContain("&quot;mood&quot;: &quot;storm&quot;");
+  });
+
+  it("defaults legacy token telemetry and renders cache and reasoning metrics", () => {
+    const legacyUsage = TokenUsageSchema.parse({
+      promptTokens: 200,
+      completionTokens: 30,
+      totalTokens: 230,
+    });
+    expect(summarizeTelemetry([{ ...telemetry[1]!, usage: legacyUsage }])).toMatchObject({
+      cacheHitRate: 0,
+      usage: { cachedTokens: 0, reasoningTokens: 0 },
+    });
+
+    const enriched: TurnTelemetry[] = [
+      {
+        ...telemetry[1]!,
+        usage: {
+          promptTokens: 200,
+          completionTokens: 30,
+          totalTokens: 230,
+          cachedTokens: 90,
+          reasoningTokens: 12,
+        },
+      },
+    ];
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={enriched}
+        currentBeat={caseView.openingScene}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("KV Cache Hit Rate");
+    expect(markup).toContain("45.0%");
+    expect(markup).toContain("Reasoning Tokens");
+    expect(markup).toContain("12");
   });
 
   it("never renders hidden truth or a Director's Cut before a verdict exists", () => {

@@ -125,6 +125,14 @@ export function DirectorInspectorDrawer({
             />
             <Metric label="Continuity Guard violations" value={String(summary.totalViolations)} />
             <Metric label="Total tokens" value={summary.usage.totalTokens.toLocaleString("en-US")} />
+            <Metric
+              label="KV Cache Hit Rate"
+              value={telemetry.length > 0 ? `${summary.cacheHitRate.toFixed(1)}%` : "—"}
+            />
+            <Metric
+              label="Reasoning Tokens"
+              value={summary.usage.reasoningTokens.toLocaleString("en-US")}
+            />
           </dl>
 
           <dl className="mt-3 grid gap-3 border border-stage-line bg-stage-surface p-4 sm:grid-cols-3" aria-label="Token usage">

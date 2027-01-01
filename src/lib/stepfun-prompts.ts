@@ -170,17 +170,22 @@ export function buildTurnMessages(
         "Server-authoritative case:",
         JSON.stringify(blueprint),
         "",
-        ...buildLedgerSummary(ledger),
-        ...buildClueSections(blueprint, ledger),
-        ...buildContradictionTable(blueprint, ledger),
         ...buildVoiceGuidelines(blueprint),
-        "COMPACT_TURN_DIGEST",
-        buildCompactTurnDigest(ledger),
       ].join("\n"),
     },
     {
       role: "user",
-      content: JSON.stringify(input),
+      content: [
+        ...buildLedgerSummary(ledger),
+        "CLUE_SECTIONS",
+        ...buildClueSections(blueprint, ledger),
+        ...buildContradictionTable(blueprint, ledger),
+        "COMPACT_TURN_DIGEST",
+        buildCompactTurnDigest(ledger),
+        "",
+        "PLAYER_ACTION",
+        JSON.stringify(input),
+      ].join("\n"),
     },
   ];
 }

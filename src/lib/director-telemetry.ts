@@ -4,6 +4,8 @@ export const TokenUsageSchema = z.object({
   promptTokens: z.number().int().min(0),
   completionTokens: z.number().int().min(0),
   totalTokens: z.number().int().min(0),
+  cachedTokens: z.number().int().min(0).optional(),
+  reasoningTokens: z.number().int().min(0).optional(),
 });
 
 export const TurnTelemetrySchema = z.object({
@@ -19,13 +21,22 @@ export const TurnTelemetrySchema = z.object({
 export type TokenUsage = z.infer<typeof TokenUsageSchema>;
 export type TurnTelemetry = z.infer<typeof TurnTelemetrySchema>;
 
+export interface NormalizedTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
+}
+
 export interface TelemetrySummary {
   engine: TurnTelemetry["engine"] | undefined;
   model: string | undefined;
   p50LatencyMs: number;
   firstPassSchemaRate: number;
   totalViolations: number;
-  usage: TokenUsage;
+  cacheHitRate: number;
+  usage: NormalizedTokenUsage;
 }
 
 function percentile(sortedValues: number[], percentileValue: number): number {
@@ -38,6 +49,13 @@ export function summarizeTelemetry(telemetry: readonly TurnTelemetry[]): Telemet
   const latest = telemetry.at(-1);
   const latencies = telemetry.map((entry) => entry.latencyMs).sort((left, right) => left - right);
   const firstPassTurns = telemetry.filter((entry) => !entry.repaired).length;
+  const usage: NormalizedTokenUsage = {
+    promptTokens: telemetry.reduce((total, entry) => total + entry.usage.promptTokens, 0),
+    completionTokens: telemetry.reduce((total, entry) => total + entry.usage.completionTokens, 0),
+    totalTokens: telemetry.reduce((total, entry) => total + entry.usage.totalTokens, 0),
+    cachedTokens: telemetry.reduce((total, entry) => total + (entry.usage.cachedTokens ?? 0), 0),
+    reasoningTokens: telemetry.reduce((total, entry) => total + (entry.usage.reasoningTokens ?? 0), 0),
+  };
 
   return {
     engine: latest?.engine,
@@ -45,10 +63,7 @@ export function summarizeTelemetry(telemetry: readonly TurnTelemetry[]): Telemet
     p50LatencyMs: percentile(latencies, 50),
     firstPassSchemaRate: telemetry.length > 0 ? (firstPassTurns / telemetry.length) * 100 : 0,
     totalViolations: telemetry.reduce((total, entry) => total + entry.violations.length, 0),
-    usage: {
-      promptTokens: telemetry.reduce((total, entry) => total + entry.usage.promptTokens, 0),
-      completionTokens: telemetry.reduce((total, entry) => total + entry.usage.completionTokens, 0),
-      totalTokens: telemetry.reduce((total, entry) => total + entry.usage.totalTokens, 0),
-    },
+    cacheHitRate: usage.promptTokens > 0 ? (usage.cachedTokens / usage.promptTokens) * 100 : 0,
+    usage,
   };
 }

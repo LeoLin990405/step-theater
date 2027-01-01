@@ -48,16 +48,17 @@ export const InlinePuzzleSchema = z.object({
   solution: z.string().trim().min(1).max(32),
   hintClueId: idSchema,
   unlocksClueId: idSchema,
-  redactedLines: z
-    .array(
-      z.object({
-        id: idSchema,
-        text: shortTextSchema,
-        hiddenStamp: z.string().trim().min(1).max(120),
-      }),
-    )
-    .max(12)
-    .optional(),
+  redactedLines: optionalNullable(
+    z
+      .array(
+        z.object({
+          id: idSchema,
+          text: shortTextSchema,
+          hiddenStamp: z.string().trim().min(1).max(120),
+        }),
+      )
+      .max(12),
+  ),
 });
 
 export const KeyContradictionSchema = z.object({

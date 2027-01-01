@@ -47,6 +47,8 @@ export async function POST(request: Request) {
           motive: input.motive,
         }),
         temperature: 0.4,
+        reasoningEffort: config.reasoningEffort ?? "low",
+        timeoutMs: 45_000,
         config,
       });
       narrativeExplanation = result.data.explanation;

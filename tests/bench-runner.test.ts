@@ -60,6 +60,8 @@ describe("15-turn Step 5 benchmark runner", () => {
       latencyMs: (index + 1) * 10,
       promptTokens: 10,
       completionTokens: 5,
+      cachedTokens: 8,
+      reasoningTokens: 2,
       violations: index === 0 ? ["speakerId"] : [],
       actualContradictionId: undefined,
       expectedContradictionId: undefined,
@@ -89,9 +91,13 @@ describe("15-turn Step 5 benchmark runner", () => {
     expect(metrics.p50LatencyMs).toBe(80);
     expect(metrics.p95LatencyMs).toBe(150);
     expect(metrics.totalTokens).toBe(225);
-    expect(renderMarkdownReport(metrics, turns, { outcome: "solved", score: 100 })).toContain(
-      "First-pass JSON/Zod valid rate",
-    );
+    expect(metrics.cachedTokens).toBe(120);
+    expect(metrics.reasoningTokens).toBe(30);
+    expect(metrics.cacheHitRate).toBe(80);
+    const markdown = renderMarkdownReport(metrics, turns, { outcome: "solved", score: 100 });
+    expect(markdown).toContain("First-pass JSON/Zod valid rate");
+    expect(markdown).toContain("KV cache hit rate");
+    expect(markdown).toContain("Reasoning tokens");
   });
 
   it("runs all flagship cases plus Episode Forge in one mock benchmark", async () => {

@@ -162,7 +162,13 @@ describe("Step Theater API routes", () => {
         engine: string;
         model: string;
         violations: string[];
-        usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+        usage: {
+          promptTokens: number;
+          completionTokens: number;
+          totalTokens: number;
+          cachedTokens: number;
+          reasoningTokens: number;
+        };
       };
       clues: Array<{ id: string; title: string; summary: string; location: string }>;
     };
@@ -172,7 +178,13 @@ describe("Step Theater API routes", () => {
     expect(body.ok).toBe(true);
     expect(body.meta.engine).toBe("mock");
     expect(body.meta.model).toBe("step-5");
-    expect(body.meta.usage).toEqual({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+    expect(body.meta.usage).toEqual({
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      cachedTokens: 0,
+      reasoningTokens: 0,
+    });
     expect(body.beat.contradictionVerified?.contradictionId).toBe("c1_voss_lift");
     expect(body.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
     expect(body.clues).toEqual(
@@ -196,11 +208,17 @@ describe("Step Theater API routes", () => {
     vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
     vi.stubEnv("STEPFUN_API_KEY", "test-key");
     const blueprint = getFlagshipCase("last-signal-deck-4");
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(
         JSON.stringify({
           choices: [{ message: { content: JSON.stringify(blueprint.openingScene) } }],
-          usage: { prompt_tokens: 321, completion_tokens: 54, total_tokens: 375 },
+          usage: {
+            prompt_tokens: 321,
+            completion_tokens: 54,
+            total_tokens: 375,
+            prompt_tokens_details: { cached_tokens: 300 },
+            completion_tokens_details: { reasoning_tokens: 9 },
+          },
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       ),
@@ -217,7 +235,13 @@ describe("Step Theater API routes", () => {
         engine: string;
         model: string;
         repaired: boolean;
-        usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+        usage: {
+          promptTokens: number;
+          completionTokens: number;
+          totalTokens: number;
+          cachedTokens: number;
+          reasoningTokens: number;
+        };
       };
     };
     const serialized = JSON.stringify(body);
@@ -228,12 +252,67 @@ describe("Step Theater API routes", () => {
       engine: "step5",
       model: "step-5",
       repaired: false,
-      usage: { promptTokens: 321, completionTokens: 54, totalTokens: 375 },
+      usage: {
+        promptTokens: 321,
+        completionTokens: 54,
+        totalTokens: 375,
+        cachedTokens: 300,
+        reasoningTokens: 9,
+      },
     });
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      reasoning_effort?: string;
+    };
+    expect(requestBody.reasoning_effort).toBe("low");
     expect(serialized).not.toContain("test-key");
     expect(serialized).not.toContain("hiddenTruth");
     expect(serialized).not.toContain("secretTruth");
     expect(serialized).not.toContain("culpritId");
+  });
+
+  it("uses low reasoning effort and route-specific timeouts for every live Step 5 call", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const payloads = [
+      { choices: [{ message: { content: JSON.stringify(blueprint.openingScene) } }] },
+      { choices: [{ message: { content: JSON.stringify({ explanation: "The curtain falls." }) } }] },
+      { choices: [{ message: { content: JSON.stringify(runMockForge("A Prague chess mystery.")) } }] },
+    ];
+    let responseIndex = 0;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify(payloads[responseIndex++]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+
+    try {
+      const turnResponse = await post(turn, {
+        caseId: blueprint.id,
+        ledger: baseLedger(),
+        action: "Continue the investigation",
+      });
+      const accuseResponse = await post(accuse, {
+        caseId: blueprint.id,
+        ledger: baseLedger(),
+        suspectId: blueprint.hiddenTruth.culpritId,
+        clueIds: [],
+        motive: "Test the routing contract.",
+      });
+      const forgeResponse = await post(forge, { premise: "A Prague chess mystery." });
+
+      expect([turnResponse.status, accuseResponse.status, forgeResponse.status]).toEqual([200, 200, 200]);
+      expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([45_000, 45_000, 75_000]);
+      const requestBodies = fetchMock.mock.calls.map(([, init]) =>
+        JSON.parse(String(init?.body)) as { reasoning_effort?: string },
+      );
+      expect(requestBodies.map((body) => body.reasoning_effort)).toEqual(["low", "low", "low"]);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 
   it("verifies puzzle answers exactly and never leaks the solution", async () => {

@@ -71,7 +71,7 @@ describe("Step 5 prompt craft", () => {
     const content = buildTurnMessages(blueprint, ledger, {
       action: "Question Voss about the engine room",
       targetSuspectId: "suspect_voss",
-    })[0]?.content ?? "";
+    })[1]?.content ?? "";
 
     const unlocked = section(content, "UNLOCKED_CLUES", "INVESTIGATION_LOCKED_CLUES");
     const locked = section(content, "INVESTIGATION_LOCKED_CLUES", "PUZZLE_GATED_CLUE");
@@ -98,7 +98,7 @@ describe("Step 5 prompt craft", () => {
         blueprint.puzzle.unlocksClueId,
       ],
     };
-    const content = buildTurnMessages(blueprint, ledger, { action: "Inspect the reward clue" })[0]?.content ?? "";
+    const content = buildTurnMessages(blueprint, ledger, { action: "Inspect the reward clue" })[1]?.content ?? "";
     const unlocked = section(content, "UNLOCKED_CLUES", "INVESTIGATION_LOCKED_CLUES");
 
     expect(unlocked).toContain(blueprint.puzzle.unlocksClueId);
@@ -110,13 +110,15 @@ describe("Step 5 prompt craft", () => {
       ...createInitialLedger(blueprint, "session_prompt_voices"),
       verifiedContradictionIds: ["c2_voss_shear"],
     };
-    const content = buildTurnMessages(blueprint, ledger, {
+    const messages = buildTurnMessages(blueprint, ledger, {
       action: "Present the burnt relay slip",
       presentedClueId: "clue_burnt_relay",
-    })[0]?.content ?? "";
+    });
+    const content = messages[1]?.content ?? "";
+    const system = messages[0]?.content ?? "";
 
-    const contradictions = section(content, "UNVERIFIED_CONTRADICTIONS", "SUSPECT_VOICE_GUIDELINES");
-    const voices = section(content, "SUSPECT_VOICE_GUIDELINES", "COMPACT_TURN_DIGEST");
+    const contradictions = section(content, "UNVERIFIED_CONTRADICTIONS");
+    const voices = section(system, "SUSPECT_VOICE_GUIDELINES");
 
     expect(contradictions).toContain("c1_voss_lift");
     expect(contradictions).toContain("Present clue_burnt_relay to suspect_voss");
@@ -127,6 +129,37 @@ describe("Step 5 prompt craft", () => {
     const voiceLines = voices.split("\n").filter((line) => line.includes("Voice:"));
     expect(voiceLines).toHaveLength(3);
     expect(new Set(voiceLines).size).toBe(3);
+  });
+
+  it("keeps Message 0 byte-for-byte immutable while Message 1 carries all turn state", () => {
+    const initialLedger = createInitialLedger(blueprint, "session_cache_prefix");
+    const laterLedger: SessionLedger = {
+      ...initialLedger,
+      turn: 5,
+      puzzleSolved: true,
+      verifiedContradictionIds: ["c1_voss_lift"],
+      suspectComposure: { ...initialLedger.suspectComposure, suspect_voss: 31 },
+    };
+    const initial = buildTurnMessages(blueprint, initialLedger, {
+      action: "Question Voss about the engine room",
+    });
+    const later = buildTurnMessages(blueprint, laterLedger, {
+      action: "Present the burnt relay slip",
+      presentedClueId: "clue_burnt_relay",
+    });
+
+    expect(later[0]).toEqual(initial[0]);
+    expect(later[0]?.content).toBe(initial[0]?.content);
+    expect(later[0]?.content).toContain("Server-authoritative case:");
+    expect(later[0]?.content).toContain("SUSPECT_VOICE_GUIDELINES");
+    expect(later[0]?.content).not.toContain("CURRENT_STATE");
+    expect(later[0]?.content).not.toContain("COMPACT_TURN_DIGEST");
+    expect(later[1]?.content).toContain("CURRENT_STATE");
+    expect(later[1]?.content).toContain("CLUE_SECTIONS");
+    expect(later[1]?.content).toContain("UNVERIFIED_CONTRADICTIONS");
+    expect(later[1]?.content).toContain("COMPACT_TURN_DIGEST");
+    expect(later[1]?.content).toContain("PLAYER_ACTION");
+    expect(later[1]?.content).toContain("Present the burnt relay slip");
   });
 
   it("teaches Step 5 to use crisp ensemble interjections without exposing secrets", () => {

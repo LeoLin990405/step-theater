@@ -1,13 +1,15 @@
 import { z } from "zod";
-import { getRuntimeConfig, type RuntimeConfig } from "./config";
+import { getRuntimeConfig, type ReasoningEffort, type RuntimeConfig } from "./config";
 import type { ChatMessage } from "./stepfun-prompts";
 
-const REQUEST_TIMEOUT_MS = 35_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
 
 export interface Step5Usage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
 }
 
 export interface Step5StructuredResult<T> {
@@ -23,6 +25,8 @@ export interface CallStep5StructuredOptions<T> {
   jsonSchema: Record<string, unknown>;
   messages: ChatMessage[];
   temperature: number;
+  reasoningEffort?: ReasoningEffort;
+  timeoutMs?: number;
   fetchImpl?: typeof fetch;
   config?: RuntimeConfig;
 }
@@ -37,15 +41,27 @@ export class Step5SchemaError extends Error {
   }
 }
 
+export type Step5UpstreamErrorKind = "configuration" | "timeout" | "network" | "http";
+
 export class Step5UpstreamError extends Error {
-  readonly code = "UPSTREAM_UNAVAILABLE";
+  readonly code: "UPSTREAM_UNAVAILABLE" | "UPSTREAM_TIMEOUT" | "UPSTREAM_NETWORK";
   readonly retryable = true;
   readonly status: number | undefined;
+  readonly kind: Step5UpstreamErrorKind;
 
-  constructor(message = "Step 5 is unavailable", status?: number) {
+  constructor(
+    message = "Step 5 is unavailable",
+    options: {
+      status?: number;
+      kind?: Step5UpstreamErrorKind;
+      code?: "UPSTREAM_UNAVAILABLE" | "UPSTREAM_TIMEOUT" | "UPSTREAM_NETWORK";
+    } = {},
+  ) {
     super(message);
     this.name = "Step5UpstreamError";
-    this.status = status;
+    this.status = options.status;
+    this.kind = options.kind ?? "http";
+    this.code = options.code ?? "UPSTREAM_UNAVAILABLE";
   }
 }
 
@@ -85,13 +101,27 @@ function tryExtractContent(payload: unknown): string | undefined {
 
 function extractUsage(payload: unknown): Step5Usage {
   if (!isRecord(payload) || !isRecord(payload.usage)) {
-    return { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    return {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      cachedTokens: 0,
+      reasoningTokens: 0,
+    };
   }
   const asNumber = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+  const promptDetails = isRecord(payload.usage.prompt_tokens_details)
+    ? payload.usage.prompt_tokens_details
+    : undefined;
+  const completionDetails = isRecord(payload.usage.completion_tokens_details)
+    ? payload.usage.completion_tokens_details
+    : undefined;
   return {
     promptTokens: asNumber(payload.usage.prompt_tokens),
     completionTokens: asNumber(payload.usage.completion_tokens),
     totalTokens: asNumber(payload.usage.total_tokens),
+    cachedTokens: asNumber(promptDetails?.cached_tokens ?? payload.usage.cached_tokens ?? 0),
+    reasoningTokens: asNumber(completionDetails?.reasoning_tokens ?? 0),
   };
 }
 
@@ -117,9 +147,13 @@ export async function callStep5Structured<T>(
 ): Promise<Step5StructuredResult<T>> {
   const config = options.config ?? getRuntimeConfig();
   if (!config.apiKey) {
-    throw new Step5UpstreamError("STEPFUN_API_KEY is not configured", 503);
+    throw new Step5UpstreamError("STEPFUN_API_KEY is not configured", {
+      status: 503,
+      kind: "configuration",
+    });
   }
 
+  const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const fetchImpl = options.fetchImpl ?? fetch;
   const startedAt = performance.now();
   let messages: ChatMessage[] = [...options.messages];
@@ -136,6 +170,7 @@ export async function callStep5Structured<T>(
   let repaired = false;
   while (true) {
     let response: Response;
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       response = await fetchImpl(`${config.baseUrl}/chat/completions`, {
         method: "POST",
@@ -147,19 +182,34 @@ export async function callStep5Structured<T>(
           model: config.model,
           messages,
           temperature: options.temperature,
+          ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
           response_format: responseFormat,
         }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal,
       });
-    } catch {
-      throw new Step5UpstreamError("Step 5 request failed or timed out");
+    } catch (error) {
+      const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
+      const errorName = error instanceof Error ? error.name : "";
+      if (signal.aborted || errorName === "AbortError" || errorName === "TimeoutError") {
+        throw new Step5UpstreamError(
+          `Step 5 request timed out after ${elapsedMs} ms (limit ${timeoutMs} ms)`,
+          { kind: "timeout", code: "UPSTREAM_TIMEOUT" },
+        );
+      }
+      throw new Step5UpstreamError(
+        `Step 5 network request failed after ${elapsedMs} ms`,
+        { kind: "network", code: "UPSTREAM_NETWORK" },
+      );
     }
 
     let responseText: string;
     try {
       responseText = await response.text();
     } catch {
-      throw new Step5UpstreamError("Step 5 returned an unreadable response");
+      throw new Step5UpstreamError("Step 5 returned an unreadable response", {
+        kind: "network",
+        code: "UPSTREAM_NETWORK",
+      });
     }
     let payload: unknown;
     let envelopeParseError: unknown;
@@ -183,7 +233,10 @@ export async function callStep5Structured<T>(
         ];
         continue;
       }
-      throw new Step5UpstreamError(`Step 5 request failed with HTTP ${response.status}`, response.status);
+      throw new Step5UpstreamError(`Step 5 request failed with HTTP ${response.status}`, {
+        status: response.status,
+        kind: "http",
+      });
     }
 
     try {

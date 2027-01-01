@@ -12,6 +12,56 @@ import {
   projectPublicCase,
 } from "../src/lib/schema";
 
+type JsonSchemaObject = Record<string, unknown>;
+type JsonPath = Array<string | number>;
+
+function isRecord(value: unknown): value is JsonSchemaObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function schemaAllowsNull(schema: unknown): boolean {
+  if (!isRecord(schema)) return false;
+  if (schema.type === "null" || schema.const === null) return true;
+  if (Array.isArray(schema.type) && schema.type.includes("null")) return true;
+  if (Array.isArray(schema.enum) && schema.enum.includes(null)) return true;
+  return ["anyOf", "oneOf"].some((key) => {
+    const variants = schema[key];
+    return Array.isArray(variants) && variants.some(schemaAllowsNull);
+  });
+}
+
+function collectNullablePaths(schema: unknown, value: unknown, path: JsonPath = []): JsonPath[] {
+  if (Array.isArray(value) && isRecord(schema)) {
+    return value.flatMap((item, index) =>
+      collectNullablePaths(schema.items, item, [...path, index]),
+    );
+  }
+  if (!isRecord(value) || !isRecord(schema) || !isRecord(schema.properties)) return [];
+
+  return Object.entries(schema.properties).flatMap(([key, propertySchema]) => {
+    const propertyPath = [...path, key];
+    const nullablePath = schemaAllowsNull(propertySchema) ? [propertyPath] : [];
+    if (!(key in value)) return nullablePath;
+    return [
+      ...nullablePath,
+      ...collectNullablePaths(propertySchema, value[key], propertyPath),
+    ];
+  });
+}
+
+function withNullAtPath(value: unknown, path: JsonPath): unknown {
+  const clone = structuredClone(value);
+  let cursor = clone as Record<string | number, unknown>;
+  for (const [index, segment] of path.entries()) {
+    if (index === path.length - 1) {
+      cursor[segment] = null;
+    } else {
+      cursor = cursor[segment] as Record<string | number, unknown>;
+    }
+  }
+  return clone;
+}
+
 describe("typed case schema and public projection", () => {
   it("validates all flagship cases and their referential integrity", () => {
     expect(FLAGSHIP_CASES).toHaveLength(3);
@@ -119,6 +169,45 @@ describe("typed case schema and public projection", () => {
     const stageProperties = STAGE_BEAT_JSON_SCHEMA.properties as Record<string, { anyOf?: unknown[] }>;
     expect(stageProperties.recordedStatement?.anyOf).toHaveLength(2);
     expect(stageProperties.recordedStatement?.anyOf?.[1]).toEqual({ type: "null" });
+  });
+
+  it("accepts null for every property marked nullable by each strict JSON Schema", () => {
+    const blueprint = getFlagshipCase("midnight-sleeper");
+    const suites = [
+      {
+        name: "StageBeat",
+        schema: STAGE_BEAT_JSON_SCHEMA,
+        zodSchema: StageBeatSchema,
+        sample: blueprint.openingScene,
+      },
+      {
+        name: "CaseBlueprint",
+        schema: CASE_BLUEPRINT_JSON_SCHEMA,
+        zodSchema: CaseBlueprintSchema,
+        sample: blueprint,
+      },
+      {
+        name: "AccusationEpilogue",
+        schema: ACCUSATION_EPILOGUE_JSON_SCHEMA,
+        zodSchema: AccusationEpilogueSchema,
+        sample: { explanation: "The curtain falls." },
+      },
+    ];
+
+    for (const suite of suites) {
+      const paths = collectNullablePaths(suite.schema, suite.sample);
+      for (const path of paths) {
+        expect(
+          () => suite.zodSchema.parse(withNullAtPath(suite.sample, path)),
+          `${suite.name}.${path.join(".")} must accept JSON Schema null`,
+        ).not.toThrow();
+      }
+    }
+
+    expect(collectNullablePaths(CASE_BLUEPRINT_JSON_SCHEMA, blueprint)).toContainEqual([
+      "puzzle",
+      "redactedLines",
+    ]);
   });
 
   it("accepts strict-mode null optionals without duplicate null anyOf wrappers", () => {

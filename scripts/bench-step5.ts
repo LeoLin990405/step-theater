@@ -47,6 +47,8 @@ export interface TurnMetric {
   latencyMs: number;
   promptTokens: number;
   completionTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
   violations: string[];
   actualContradictionId: string | undefined;
   expectedContradictionId: string | undefined;
@@ -76,6 +78,9 @@ export interface BenchmarkMetrics {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
+  cacheHitRate: number;
   verdictOutcome: AccusationResult["outcome"];
   verdictScore: number;
 }
@@ -209,6 +214,8 @@ export function calculateMetrics(
   const latencies = turns.map((turn) => turn.latencyMs).sort((left, right) => left - right);
   const promptTokens = turns.reduce((total, turn) => total + turn.promptTokens, 0);
   const completionTokens = turns.reduce((total, turn) => total + turn.completionTokens, 0);
+  const cachedTokens = turns.reduce((total, turn) => total + turn.cachedTokens, 0);
+  const reasoningTokens = turns.reduce((total, turn) => total + turn.reasoningTokens, 0);
 
   return {
     generatedAt: new Date().toISOString(),
@@ -230,6 +237,9 @@ export function calculateMetrics(
     promptTokens,
     completionTokens,
     totalTokens: promptTokens + completionTokens,
+    cachedTokens,
+    reasoningTokens,
+    cacheHitRate: promptTokens > 0 ? (cachedTokens / promptTokens) * 100 : 0,
     verdictOutcome: verdict.outcome,
     verdictScore: verdict.score,
   };
@@ -281,9 +291,12 @@ export function renderMarkdownReport(
 | Prompt tokens | ${metrics.promptTokens} |
 | Completion tokens | ${metrics.completionTokens} |
 | Total tokens | ${metrics.totalTokens} |
+| KV cache hit rate | ${metrics.cacheHitRate.toFixed(1)}% |
+| Cached tokens | ${metrics.cachedTokens} |
+| Reasoning tokens | ${metrics.reasoningTokens} |
 | Final verdict | ${verdict.outcome} (${verdict.score}/100) |
 
-${cases && cases.length > 1 ? `## Case results\n\n| Case | First-pass | Guard violations | Contradiction accuracy | P50 | Tokens | Verdict |\n|---|---:|---:|---:|---:|---:|---|\n${caseRows}\n` : ""}${forge ? `\n## Episode Forge\n\n| Metric | Result |\n|---|---:|\n| Compilation valid | ${forge.valid ? "yes" : "no"} |\n| Repair-retry used | ${forge.repaired ? "yes" : "no"} |\n| Latency | ${forge.latencyMs} ms |\n| Prompt tokens | ${forge.usage.promptTokens} |\n| Completion tokens | ${forge.usage.completionTokens} |\n| Total tokens | ${forge.usage.totalTokens} |\n| Sealed v2 token | ${forge.tokenBytes} bytes |\n` : ""}
+${cases && cases.length > 1 ? `## Case results\n\n| Case | First-pass | Guard violations | Contradiction accuracy | P50 | Tokens | Verdict |\n|---|---:|---:|---:|---:|---:|---|\n${caseRows}\n` : ""}${forge ? `\n## Episode Forge\n\n| Metric | Result |\n|---|---:|\n| Compilation valid | ${forge.valid ? "yes" : "no"} |\n| Repair-retry used | ${forge.repaired ? "yes" : "no"} |\n| Latency | ${forge.latencyMs} ms |\n| Prompt tokens | ${forge.usage.promptTokens} |\n| Completion tokens | ${forge.usage.completionTokens} |\n| Total tokens | ${forge.usage.totalTokens} |\n| Cached tokens | ${forge.usage.cachedTokens} |\n| Reasoning tokens | ${forge.usage.reasoningTokens} |\n| Sealed v2 token | ${forge.tokenBytes} bytes |\n` : ""}
 ## Turn ledger
 
 | ${multiCase ? "Case | " : ""}Turn | Kind | Repaired | Contradiction | Violations | Latency (ms) |
@@ -321,6 +334,8 @@ async function runCaseBenchmark(
     let latencyMs = 0;
     let promptTokens = 0;
     let completionTokens = 0;
+    let cachedTokens = 0;
+    let reasoningTokens = 0;
 
     if (options.mode === "mock") {
       rawBeat = runMockTurn(blueprint, ledger, scripted.input);
@@ -331,6 +346,8 @@ async function runCaseBenchmark(
         jsonSchema: STAGE_BEAT_JSON_SCHEMA,
         messages: buildTurnMessages(blueprint, ledger, scripted.input),
         temperature: 0.4,
+        reasoningEffort: config.reasoningEffort ?? "low",
+        timeoutMs: 45_000,
         config,
       });
       rawBeat = result.data;
@@ -338,6 +355,8 @@ async function runCaseBenchmark(
       latencyMs = result.latencyMs;
       promptTokens = result.usage.promptTokens;
       completionTokens = result.usage.completionTokens;
+      cachedTokens = result.usage.cachedTokens;
+      reasoningTokens = result.usage.reasoningTokens;
     }
 
     const guarded = applyContinuityGuard(
@@ -356,6 +375,8 @@ async function runCaseBenchmark(
       latencyMs,
       promptTokens,
       completionTokens,
+      cachedTokens,
+      reasoningTokens,
       violations: guarded.violations,
       actualContradictionId: guarded.sanitizedBeat.contradictionVerified?.contradictionId,
       expectedContradictionId: scripted.expectedContradictionId,
@@ -375,6 +396,8 @@ async function runCaseBenchmark(
       jsonSchema: ACCUSATION_EPILOGUE_JSON_SCHEMA,
       messages: buildAccusationMessages(blueprint, ledger, accusation),
       temperature: 0.4,
+      reasoningEffort: config.reasoningEffort ?? "low",
+      timeoutMs: 45_000,
       config,
     });
     narrativeExplanation = epilogue.data.explanation;
@@ -400,7 +423,13 @@ async function runForgeBenchmark(options: {
   let blueprint: CaseBlueprint;
   let repaired = false;
   let latencyMs = 0;
-  let usage: Step5Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+  let usage: Step5Usage = {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    cachedTokens: 0,
+    reasoningTokens: 0,
+  };
 
   if (options.mode === "mock") {
     blueprint = runMockForge(FORGE_BENCHMARK_PREMISE);
@@ -411,6 +440,8 @@ async function runForgeBenchmark(options: {
       jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
       messages: buildForgeMessages(FORGE_BENCHMARK_PREMISE),
       temperature: 0.7,
+      reasoningEffort: options.config.reasoningEffort ?? "low",
+      timeoutMs: 75_000,
       config: options.config,
     });
     blueprint = result.data;

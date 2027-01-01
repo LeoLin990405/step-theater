@@ -35,7 +35,13 @@ export async function POST(request: Request) {
     let engine: "mock" | "step5";
     let repaired = false;
     let latencyMs = 0;
-    let usage: Step5Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    let usage: Step5Usage = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      cachedTokens: 0,
+      reasoningTokens: 0,
+    };
 
     if (config.allowMock) {
       rawBeat = runMockTurn(blueprint, input.ledger, {
@@ -58,6 +64,8 @@ export async function POST(request: Request) {
           presentedClueId: input.presentedClueId,
         }),
         temperature: 0.4,
+        reasoningEffort: config.reasoningEffort ?? "low",
+        timeoutMs: 45_000,
         config,
       });
       rawBeat = result.data;

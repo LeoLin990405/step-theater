@@ -29,6 +29,8 @@ export async function POST(request: Request) {
         jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
         messages: buildForgeMessages(input.premise),
         temperature: 0.7,
+        reasoningEffort: config.reasoningEffort ?? "low",
+        timeoutMs: 75_000,
         config,
       });
       blueprint = result.data;
