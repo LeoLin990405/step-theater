@@ -253,10 +253,10 @@ hintClueId MUST reference a clue with startsUnlocked: true; unlocksClueId MUST r
 Give the three suspects distinct voices, vocabularies, alibis, and reasons to evade.
 
 Choose exactly one puzzle kind that best fits the premise:
-- code_lock: use a short numeric or alphanumeric solution explicitly derivable from an unlocked clue; write a prompt that tells the player which clue to read.
-- switch_board: use a binary switch sequence as the solution; describe the ordered circuits and states in the prompt so the player can derive the sequence from an unlocked clue.
-- redacted_doc: include 3 to 5 redactedLines with id, text, and hiddenStamp; the solution must be assembled from those hidden stamps and an unlocked clue, while the prompt explains the reveal mechanic without printing the solution.
-For every kind, keep the solution server-only, make the hint fair, and ensure unlocksClueId references a locked clue.
+- code_lock: solution MUST be EXACTLY 4 numeric digits (0-9, e.g. "0214", NO letters) explicitly derivable from hintClueId; set redactedLines to null; write a prompt that tells the player which clue to read.
+- switch_board: solution MUST be EXACTLY 3 binary digits (0 or 1, e.g. "101"); set redactedLines to null; describe the 3 ordered circuits and states in the prompt so the player can derive the 3-bit sequence from hintClueId.
+- redacted_doc: solution MUST be EXACTLY 4 uppercase alphanumeric characters (A-Z or 0-9, e.g. "0417" or "C409"); include 3 to 5 redactedLines with id, text, and hiddenStamp; the solution must be assembled from those hidden stamps and hintClueId, while the prompt explains the reveal mechanic without printing the solution.
+For every kind, keep the solution server-only, make the hint fair, ensure hintClueId has startsUnlocked: true and hintClueId !== unlocksClueId, ensure unlocksClueId has startsUnlocked: false, and ensure openingScene.choices[].suggestedClueId is null or references a clue with startsUnlocked: true.
 Write rich atmospheric English prose. Do not use markdown fences.`,
     },
     {

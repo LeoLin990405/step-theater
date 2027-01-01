@@ -40,7 +40,42 @@ export const SuspectSchema = z.object({
   motive: z.string().trim().min(1).max(1200),
 });
 
-export const InlinePuzzleSchema = z.object({
+export function normalizePuzzleAttempt(
+  kind: "code_lock" | "switch_board" | "redacted_doc",
+  attempt: string,
+): string {
+  const trimmed = attempt.trim();
+  return kind === "redacted_doc" ? trimmed.toUpperCase() : trimmed;
+}
+
+export function isPuzzleSolutionSubmittable(puzzle: {
+  kind: "code_lock" | "switch_board" | "redacted_doc";
+  solution: string;
+}): boolean {
+  const solution = puzzle.solution.trim();
+  switch (puzzle.kind) {
+    case "code_lock":
+      return /^[0-9]{4}$/.test(solution);
+    case "switch_board":
+      return /^[01]{3}$/.test(solution);
+    case "redacted_doc":
+      return /^[A-Z0-9]{4}$/.test(solution);
+  }
+}
+
+export function solvePuzzleAttempt(
+  puzzle: { kind: "code_lock" | "switch_board" | "redacted_doc"; solution: string },
+  attempt: string,
+): boolean {
+  const normalizedAttempt = normalizePuzzleAttempt(puzzle.kind, attempt);
+  const normalizedSolution = normalizePuzzleAttempt(puzzle.kind, puzzle.solution);
+  if (!isPuzzleSolutionSubmittable({ kind: puzzle.kind, solution: normalizedAttempt })) {
+    return false;
+  }
+  return normalizedAttempt === normalizedSolution;
+}
+
+const InlinePuzzleBaseSchema = z.object({
   id: idSchema,
   title: z.string().trim().min(1).max(120),
   prompt: z.string().trim().min(1).max(600),
@@ -59,6 +94,22 @@ export const InlinePuzzleSchema = z.object({
       )
       .max(12),
   ),
+});
+
+export const InlinePuzzleSchema = InlinePuzzleBaseSchema.superRefine((puzzle, ctx) => {
+  if (!isPuzzleSolutionSubmittable(puzzle)) {
+    const expected =
+      puzzle.kind === "code_lock"
+        ? "4 numeric digits (0-9)"
+        : puzzle.kind === "switch_board"
+          ? "3 binary digits (0/1)"
+          : "4 uppercase alphanumeric characters (A-Z, 0-9)";
+    ctx.addIssue({
+      code: "custom",
+      path: ["solution"],
+      message: `${puzzle.kind} solution must be ${expected}`,
+    });
+  }
 });
 
 export const KeyContradictionSchema = z.object({
@@ -275,7 +326,7 @@ export const SessionLedgerSchema = z.object({
 
 export const PublicClueSchema = ClueSchema.omit({ contradicts: true });
 export const PublicSuspectSchema = SuspectSchema.omit({ secretTruth: true, motive: true });
-export const PublicPuzzleSchema = InlinePuzzleSchema.omit({ solution: true });
+export const PublicPuzzleSchema = InlinePuzzleBaseSchema.omit({ solution: true });
 
 export const PublicCaseViewSchema = z.object({
   id: idSchema,

@@ -1,7 +1,7 @@
 import { PuzzleSolveRequestSchema } from "../../../../lib/api-schemas";
 import { ApiError, handleApiError, jsonResponse, parseRequest, readJson } from "../../../../lib/api-utils";
 import { resolveCase } from "../../../../lib/resolve-case";
-import { projectPublicCase } from "../../../../lib/schema";
+import { projectPublicCase, solvePuzzleAttempt } from "../../../../lib/schema";
 
 export const runtime = "nodejs";
 
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       throw new ApiError("GAME_FINISHED", "The verdict has already been recorded", 409);
     }
 
-    const solved = input.ledger.puzzleSolved || input.attempt === blueprint.puzzle.solution;
+    const solved = input.ledger.puzzleSolved || solvePuzzleAttempt(blueprint.puzzle, input.attempt);
     if (!solved) {
       return jsonResponse({
         ok: true,

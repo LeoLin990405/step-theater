@@ -280,6 +280,64 @@ describe("Episode Forge", () => {
     expect(() => validateBlueprintIntegrity(noInitialClues)).toThrow(BlueprintIntegrityError);
   });
 
+  it("rejects unsubmittable puzzle solutions and forged cross-field inconsistencies (#02, #28)", () => {
+    const base = runMockForge("A dark and stormy night in Zurich.");
+
+    const alphaLock = structuredClone(base);
+    alphaLock.puzzle.kind = "code_lock";
+    alphaLock.puzzle.solution = "A7B2";
+    expect(() => validateBlueprintIntegrity(alphaLock)).toThrow(BlueprintIntegrityError);
+
+    const fourBitSwitch = structuredClone(base);
+    fourBitSwitch.puzzle.kind = "switch_board";
+    fourBitSwitch.puzzle.solution = "1010";
+    expect(() => validateBlueprintIntegrity(fourBitSwitch)).toThrow(BlueprintIntegrityError);
+
+    const longRedacted = structuredClone(base);
+    longRedacted.puzzle.kind = "redacted_doc";
+    longRedacted.puzzle.solution = "CARR12";
+    longRedacted.puzzle.redactedLines = [
+      { id: "l1", text: "Line 1", hiddenStamp: "S1" },
+      { id: "l2", text: "Line 2", hiddenStamp: "S2" },
+      { id: "l3", text: "Line 3", hiddenStamp: "S3" },
+    ];
+    expect(() => validateBlueprintIntegrity(longRedacted)).toThrow(BlueprintIntegrityError);
+
+    const lockedHint = structuredClone(base);
+    lockedHint.puzzle.hintClueId = lockedHint.puzzle.unlocksClueId;
+    expect(() => validateBlueprintIntegrity(lockedHint)).toThrow(BlueprintIntegrityError);
+
+    const threeContradictions = structuredClone(base);
+    threeContradictions.hiddenTruth.keyContradictions.push({
+      ...threeContradictions.hiddenTruth.keyContradictions[0]!,
+      id: "custom_c3_extra",
+    });
+    expect(() => validateBlueprintIntegrity(threeContradictions)).toThrow(BlueprintIntegrityError);
+
+    const lockedOpeningChoice = structuredClone(base);
+    lockedOpeningChoice.openingScene.choices[0] = {
+      ...lockedOpeningChoice.openingScene.choices[0]!,
+      suggestedClueId: lockedOpeningChoice.puzzle.unlocksClueId,
+    };
+    expect(() => validateBlueprintIntegrity(lockedOpeningChoice)).toThrow(BlueprintIntegrityError);
+
+    const zeroRedactedLines = structuredClone(base);
+    zeroRedactedLines.puzzle.kind = "redacted_doc";
+    zeroRedactedLines.puzzle.solution = "C409";
+    zeroRedactedLines.puzzle.redactedLines = [];
+    expect(() => validateBlueprintIntegrity(zeroRedactedLines)).toThrow(BlueprintIntegrityError);
+
+    const validRedacted = structuredClone(base);
+    validRedacted.puzzle.kind = "redacted_doc";
+    validRedacted.puzzle.solution = "C409";
+    validRedacted.puzzle.redactedLines = [
+      { id: "l1", text: "Line 1", hiddenStamp: "C4" },
+      { id: "l2", text: "Line 2", hiddenStamp: "09" },
+      { id: "l3", text: "Line 3", hiddenStamp: "OK" },
+    ];
+    expect(validateBlueprintIntegrity(validRedacted).puzzle.solution).toBe("C409");
+  });
+
   it("seals a valid mock blueprint and returns only a public case view", async () => {
     const response = await post(forge, { premise: "A poisoned espresso during a chess tiebreak in Prague." });
     const body = (await response.json()) as {

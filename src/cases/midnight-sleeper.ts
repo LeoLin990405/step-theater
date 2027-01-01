@@ -140,7 +140,7 @@ export const midnightSleeper = CaseBlueprintSchema.parse({
     id: "puzzle_uv_manifest",
     title: "UV Redacted Document Inspector",
     prompt:
-      "Switch on the UV lamp and read the manifest's invisible stamps. Enter the four-digit carriage number followed by the minute the train stopped.",
+      "Switch on the UV lamp and read the manifest's invisible stamps. Enter the two-digit carriage number followed by the two-digit minute the train stopped.",
     kind: "redacted_doc",
     solution: "0417",
     hintClueId: "clue_uv_manifest",

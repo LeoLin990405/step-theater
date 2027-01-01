@@ -1,4 +1,5 @@
-import { CaseBlueprintSchema, type CaseBlueprint } from "./schema";
+import { z } from "zod";
+import { CaseBlueprintSchema, isPuzzleSolutionSubmittable, type CaseBlueprint } from "./schema";
 
 export class BlueprintIntegrityError extends Error {
   readonly issues: string[];
@@ -9,6 +10,69 @@ export class BlueprintIntegrityError extends Error {
     this.issues = issues;
   }
 }
+
+export function collectForgedBlueprintIssues(blueprint: CaseBlueprint): string[] {
+  const issues: string[] = [];
+  const suspectIds = new Set(blueprint.suspects.map((suspect) => suspect.id));
+  const initialClueIds = new Set(
+    blueprint.clues.filter((clue) => clue.startsUnlocked).map((clue) => clue.id),
+  );
+
+  if (initialClueIds.size < 2) {
+    issues.push("clues: at least two clues must start unlocked");
+  }
+  if (blueprint.theme !== "custom_noir") {
+    issues.push("theme: forged cases must use custom_noir");
+  }
+  if (blueprint.hiddenTruth.keyContradictions.length !== 2) {
+    issues.push("hiddenTruth.keyContradictions: forged cases must define exactly 2 key contradictions");
+  }
+  if (!isPuzzleSolutionSubmittable(blueprint.puzzle)) {
+    issues.push(`puzzle.solution: invalid format for ${blueprint.puzzle.kind}`);
+  }
+  if (!initialClueIds.has(blueprint.puzzle.hintClueId)) {
+    issues.push("puzzle.hintClueId: hint clue must start unlocked");
+  }
+  if (blueprint.puzzle.hintClueId === blueprint.puzzle.unlocksClueId) {
+    issues.push("puzzle.hintClueId: hint clue cannot equal unlocksClueId");
+  }
+  const redactedLines = blueprint.puzzle.redactedLines ?? [];
+  if (blueprint.puzzle.kind === "redacted_doc") {
+    if (redactedLines.length < 3 || redactedLines.length > 5) {
+      issues.push("puzzle.redactedLines: redacted_doc puzzles must include 3 to 5 redacted lines");
+    }
+  } else if (redactedLines.length > 0) {
+    issues.push(`puzzle.redactedLines: ${blueprint.puzzle.kind} puzzles must not include redacted lines`);
+  }
+  for (const clue of blueprint.clues) {
+    if (clue.contradicts && !suspectIds.has(clue.contradicts.suspectId)) {
+      issues.push(`clues.${clue.id}.contradicts: unknown suspect ${clue.contradicts.suspectId}`);
+    }
+  }
+  for (const [index, choice] of blueprint.openingScene.choices.entries()) {
+    if (choice.targetSuspectId && !suspectIds.has(choice.targetSuspectId)) {
+      issues.push(`openingScene.choices.${index}: unknown suspect ${choice.targetSuspectId}`);
+    }
+    if (choice.suggestedClueId && !initialClueIds.has(choice.suggestedClueId)) {
+      issues.push(
+        `openingScene.choices.${index}: suggested clue ${choice.suggestedClueId} must start unlocked`,
+      );
+    }
+  }
+  return issues;
+}
+
+export const ForgedCaseBlueprintSchema: z.ZodType<CaseBlueprint> = z.preprocess(
+  (input) =>
+    typeof input === "object" && input !== null && !Array.isArray(input)
+      ? { ...input, theme: "custom_noir" }
+      : input,
+  CaseBlueprintSchema.superRefine((blueprint, ctx) => {
+    for (const issue of collectForgedBlueprintIssues(blueprint)) {
+      ctx.addIssue({ code: "custom", message: issue });
+    }
+  }),
+);
 
 export function validateBlueprintIntegrity(input: unknown): CaseBlueprint {
   const normalizedInput =
@@ -26,31 +90,7 @@ export function validateBlueprintIntegrity(input: unknown): CaseBlueprint {
   }
 
   const blueprint = parsed.data;
-  const issues: string[] = [];
-  const suspectIds = new Set(blueprint.suspects.map((suspect) => suspect.id));
-  const clueIds = new Set(blueprint.clues.map((clue) => clue.id));
-  const initialClues = blueprint.clues.filter((clue) => clue.startsUnlocked);
-
-  if (initialClues.length < 2) {
-    issues.push("clues: at least two clues must start unlocked");
-  }
-  if (blueprint.theme !== "custom_noir") {
-    issues.push("theme: forged cases must use custom_noir");
-  }
-  for (const clue of blueprint.clues) {
-    if (clue.contradicts && !suspectIds.has(clue.contradicts.suspectId)) {
-      issues.push(`clues.${clue.id}.contradicts: unknown suspect ${clue.contradicts.suspectId}`);
-    }
-  }
-  for (const [index, choice] of blueprint.openingScene.choices.entries()) {
-    if (choice.targetSuspectId && !suspectIds.has(choice.targetSuspectId)) {
-      issues.push(`openingScene.choices.${index}: unknown suspect ${choice.targetSuspectId}`);
-    }
-    if (choice.suggestedClueId && !clueIds.has(choice.suggestedClueId)) {
-      issues.push(`openingScene.choices.${index}: unknown clue ${choice.suggestedClueId}`);
-    }
-  }
-
+  const issues = collectForgedBlueprintIssues(blueprint);
   if (issues.length > 0) {
     throw new BlueprintIntegrityError(issues);
   }

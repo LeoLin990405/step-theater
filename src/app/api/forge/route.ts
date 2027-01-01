@@ -5,13 +5,16 @@ import { runMockForge } from "../../../lib/mock-director";
 import { sealBlueprint } from "../../../lib/sealed-token";
 import {
   CASE_BLUEPRINT_JSON_SCHEMA,
-  CaseBlueprintSchema,
   projectPublicCase,
   type CaseBlueprint,
 } from "../../../lib/schema";
 import { forgeCaseWithTimeoutHedge, type ForgeHedgeResult } from "../../../lib/forge-runner";
 import { buildForgeMessages } from "../../../lib/stepfun-prompts";
-import { BlueprintIntegrityError, validateBlueprintIntegrity } from "../../../lib/validate-blueprint";
+import {
+  BlueprintIntegrityError,
+  ForgedCaseBlueprintSchema,
+  validateBlueprintIntegrity,
+} from "../../../lib/validate-blueprint";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -33,7 +36,7 @@ export async function POST(request: Request) {
         throw new ApiError("UPSTREAM_UNAVAILABLE", "STEPFUN_API_KEY is not configured", 503, true);
       }
       const result = await forgeCaseWithTimeoutHedge({
-        schema: CaseBlueprintSchema,
+        schema: ForgedCaseBlueprintSchema,
         jsonSchemaName: "case_blueprint",
         jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
         messages: buildForgeMessages(input.premise),
