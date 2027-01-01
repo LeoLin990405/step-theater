@@ -68,19 +68,20 @@ export function OpenGraphPlaybill() {
         >
           <div style={{ display: "flex", flexDirection: "column" }}>
             <span style={{ fontSize: 16, color: "#6B6255" }}>A Mid-Century cinema dossier</span>
-            <h1
+            <div
               style={{
+                display: "flex",
+                flexDirection: "column",
                 fontFamily: "serif",
-                fontSize: 76,
-                lineHeight: 1.02,
+                fontSize: 72,
+                lineHeight: 1.06,
                 fontWeight: 700,
                 margin: "18px 0 0",
               }}
             >
-              Every clue
-              <br />
-              is a cue.
-            </h1>
+              <span>Every clue</span>
+              <span>is a cue.</span>
+            </div>
           </div>
           <p style={{ fontSize: 22, lineHeight: 1.4, margin: 0 }}>
             Question the cast. Present evidence. Let Step 5 direct the consequences.
