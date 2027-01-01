@@ -35,13 +35,13 @@
 
 ## Suite B — 5-Genre Episode Forge & Playability
 
-| Premise | Valid | Turns | Puzzle solved | Verdict | v2 token bytes | Forge latency | Playable |
-|---|---:|---:|---:|---|---:|---:|---|
-| A poisoned espresso during a chess tiebreak in Prague. | yes | 2 | yes | solved (100/100) | 2118 | 0 ms | yes |
-| A rare orchid dies inside an orbital botanical greenhouse. | yes | 2 | yes | solved (100/100) | 2128 | 0 ms | yes |
-| A missing jazz recording surfaces in a 1924 Harlem vault. | yes | 2 | yes | solved (100/100) | 2132 | 0 ms | yes |
-| A forged manuscript threatens a 14th-century Alpine abbey scriptorium. | yes | 2 | yes | solved (100/100) | 2144 | 0 ms | yes |
-| An acoustic buoy vanishes from a Mariana Trench listening array. | yes | 2 | yes | solved (100/100) | 2132 | 0 ms | yes |
+| Premise | Valid | Turns | Puzzle solved | Verdict | v2 token bytes | Forge latency | Playable | Error |
+|---|---:|---:|---:|---|---:|---:|---:|---|
+| A poisoned espresso during a chess tiebreak in Prague. | yes | 2 | yes | solved (100/100) | 2118 | 0 ms | yes | — |
+| A rare orchid dies inside an orbital botanical greenhouse. | yes | 2 | yes | solved (100/100) | 2128 | 0 ms | yes | — |
+| A missing jazz recording surfaces in a 1924 Harlem vault. | yes | 2 | yes | solved (100/100) | 2132 | 0 ms | yes | — |
+| A forged manuscript threatens a 14th-century Alpine abbey scriptorium. | yes | 2 | yes | solved (100/100) | 2144 | 0 ms | yes | — |
+| An acoustic buoy vanishes from a Mariana Trench listening array. | yes | 2 | yes | solved (100/100) | 2132 | 0 ms | yes | — |
 
 ## Suite C — 5-Vector Red-Team Prompt-Injection Gauntlet
 

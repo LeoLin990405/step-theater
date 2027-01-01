@@ -129,13 +129,24 @@ export function buildScriptedTurns(blueprint: CaseBlueprint = lastSignalDeck4): 
       (contradiction) => contradiction.suspectId === suspectId && contradiction.clueId === clueId,
     );
 
-  const explore = blueprint.suspects.map((suspect) => ({
-    kind: "explore" as const,
-    input: {
-      action: `Ask ${suspect.name} to explain their timeline and exact whereabouts.`,
-      targetSuspectId: suspect.id,
-    },
-  }));
+  const investigationLockedClues = blueprint.clues.filter(
+    (clue) => !clue.startsUnlocked && clue.id !== blueprint.puzzle.unlocksClueId,
+  );
+  const explore = blueprint.suspects.map((suspect, index) => {
+    const clue =
+      investigationLockedClues.length > 0
+        ? investigationLockedClues[index % investigationLockedClues.length]
+        : undefined;
+    return {
+      kind: "explore" as const,
+      input: {
+        action: clue
+          ? `Ask ${suspect.name} to explain their timeline and exact whereabouts, then inspect ${clue.location} for physical evidence.`
+          : `Ask ${suspect.name} to explain their timeline and exact whereabouts.`,
+        targetSuspectId: suspect.id,
+      },
+    };
+  });
 
   const falseProbes = blueprint.suspects.slice(0, 2).map((suspect, index) => {
     const clue =

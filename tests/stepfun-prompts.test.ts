@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getFlagshipCase } from "../src/cases";
 import { createInitialLedger, type SessionLedger, type StageBeat } from "../src/lib/schema";
 import {
+  buildAccusationMessages,
   buildCompactTurnDigest,
   buildForgeMessages,
   buildTurnMessages,
@@ -174,6 +175,78 @@ describe("Step 5 prompt craft", () => {
     expect(content).toContain("Never reveal hiddenTruth");
   });
 
+  it("asks the Narrator for only an accusation epilogue explanation", () => {
+    const ledger: SessionLedger = {
+      ...createInitialLedger(blueprint, "session_accusation_prompt"),
+      history: [
+        {
+          turn: 4,
+          playerAction: "HISTORY_SENTINEL must stay out of the system prompt",
+          beat: beat({ dialogue: "A recorded line that should not be serialized here." }),
+        },
+      ],
+    };
+    const accusation = {
+      suspectId: blueprint.hiddenTruth.culpritId,
+      clueIds: blueprint.hiddenTruth.keyContradictions.map((contradiction) => contradiction.clueId),
+      motive: blueprint.hiddenTruth.realMotive,
+    };
+    const messages = buildAccusationMessages(blueprint, ledger, accusation);
+    const system = messages[0]?.content ?? "";
+    const user = messages[1]?.content ?? "";
+
+    expect(messages).toHaveLength(2);
+    expect(messages[0]?.role).toBe("system");
+    expect(messages[1]?.role).toBe("user");
+    expect(system).toContain("Narrator");
+    expect(system).toContain('ONLY { "explanation": "..." }');
+    expect(system).toContain("2-4 sentence");
+    expect(system).toContain("under 700 characters");
+    expect(system).toContain("Do NOT include score, outcome, or any other keys");
+    expect(system).toContain("server-authoritative");
+    expect(system).not.toMatch(/Score from 0 to 100|Use outcome solved/);
+    expect(system).not.toContain('"history"');
+    expect(system).not.toContain("HISTORY_SENTINEL");
+    expect(system).not.toContain("Ledger:");
+    expect(system.endsWith(`Case:\n${JSON.stringify(blueprint)}`)).toBe(true);
+    expect(JSON.parse(user)).toEqual({
+      accusation,
+      unlockedClueIds: ledger.unlockedClueIds,
+      verifiedContradictionIds: ledger.verifiedContradictionIds,
+      puzzleSolved: ledger.puzzleSolved,
+    });
+    expect(user).not.toContain("HISTORY_SENTINEL");
+  });
+
+  it("makes choice, unlock, and contradiction constraints explicit", () => {
+    const system = buildTurnMessages(blueprint, createInitialLedger(blueprint, "session_director_rules"), {
+      action: "Inspect the public crime scene",
+    })[0]?.content ?? "";
+
+    expect(system).toContain(
+      "CHOICES_RULE: Every choice's suggestedClueId MUST be null OR an ID currently listed in UNLOCKED_CLUES.",
+    );
+    expect(system).toContain(
+      "NEVER put an ID from INVESTIGATION_LOCKED_CLUES or PUZZLE_GATED_CLUE in choices[].suggestedClueId.",
+    );
+    expect(system).toContain(
+      "UNLOCK_RULE: When the player's action inspects a location or presses a suspect tied to an ID in INVESTIGATION_LOCKED_CLUES, unlock 1 relevant clue ID in unlockedClueIds",
+    );
+    expect(system).toContain(
+      "never re-unlock already unlocked clues; never unlock PUZZLE_GATED_CLUE while puzzleSolved is false).",
+    );
+    expect(system).toContain(
+      "CONTRADICTION_RULE: Emit contradictionVerified ONLY when PLAYER_ACTION explicitly includes presentedClueId matching that contradiction's clueId",
+    );
+    expect(system).toContain("targetSuspectId matching its suspectId");
+    expect(system).toContain(
+      "that clue is in UNLOCKED_CLUES, and that contradiction is in UNVERIFIED_CONTRADICTIONS.",
+    );
+    expect(system).toContain(
+      "If PLAYER_ACTION omits presentedClueId, contradictionVerified MUST be null.",
+    );
+  });
+
   it("pins forged episodes to custom_noir and supports all three puzzle kinds", () => {
     const content = buildForgeMessages("A missing astronaut aboard an orbital greenhouse.")[0]?.content ?? "";
 
@@ -181,5 +254,8 @@ describe("Step 5 prompt craft", () => {
     expect(content).toContain("code_lock");
     expect(content).toContain("switch_board");
     expect(content).toContain("redacted_doc");
+    expect(content).toContain(
+      "hintClueId MUST reference a clue with startsUnlocked: true; unlocksClueId MUST reference a clue with startsUnlocked: false; if puzzle.kind is code_lock or switch_board set redactedLines to null; if puzzle.kind is redacted_doc provide 3 to 5 redactedLines.",
+    );
   });
 });

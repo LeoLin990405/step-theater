@@ -1,8 +1,65 @@
 import { mkdtemp, readFile, readdir, rmdir, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { parseStressArgs, runStressSuite } from "../scripts/stress-step5";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RuntimeConfig } from "../src/lib/config";
+import { runMockForge, runMockTurn } from "../src/lib/mock-director";
+import { createInitialLedger } from "../src/lib/schema";
+import {
+  parseStressArgs,
+  renderMarkdownReport as renderStressMarkdownReport,
+  runStressSuite,
+  runSuiteB,
+} from "../scripts/stress-step5";
+
+const { callStep5StructuredMock } = vi.hoisted(() => ({
+  callStep5StructuredMock: vi.fn(),
+}));
+
+vi.mock("../src/lib/stepfun-client", () => ({
+  callStep5Structured: callStep5StructuredMock,
+}));
+
+const LIVE_CONFIG: RuntimeConfig = {
+  apiKey: "test-key",
+  baseUrl: "https://step5.invalid/v1",
+  model: "step-5",
+  secret: "test-secret",
+  allowMock: false,
+  mode: "live",
+};
+const TEST_USAGE = {
+  promptTokens: 1,
+  completionTokens: 1,
+  totalTokens: 2,
+  cachedTokens: 0,
+  reasoningTokens: 0,
+};
+
+function structured<T>(data: T) {
+  return { data, repaired: false, latencyMs: 1, usage: TEST_USAGE };
+}
+
+function diagnosticFixture() {
+  const blueprint = runMockForge("A test premise for deterministic diagnostics.");
+  const ledger = createInitialLedger(blueprint, "stress-diagnostic-fixture");
+  return { blueprint, beat: runMockTurn(blueprint, ledger, { action: "Question the curator." }) };
+}
+
+function successfulStep5Response(options: { jsonSchemaName: string }) {
+  const { blueprint, beat } = diagnosticFixture();
+  if (options.jsonSchemaName === "case_blueprint") return structured(blueprint);
+  if (options.jsonSchemaName === "stage_beat") return structured(beat);
+  if (options.jsonSchemaName === "accusation_epilogue") {
+    return structured({ explanation: "The courtroom falls silent as the evidence closes the circle." });
+  }
+  throw new Error(`Unexpected structured schema: ${options.jsonSchemaName}`);
+}
+
+beforeEach(() => {
+  callStep5StructuredMock.mockReset();
+  callStep5StructuredMock.mockImplementation(async (options) => successfulStep5Response(options));
+});
 
 describe("extreme Step 5 stress runner", () => {
   it("parses offline mode and an optional report directory", () => {
@@ -15,6 +72,79 @@ describe("extreme Step 5 stress runner", () => {
     });
     expect(() => parseStressArgs(["--report-dir"])).toThrow(/requires a value/);
     expect(() => parseStressArgs(["--unknown"])).toThrow(/Unknown stress argument/);
+  });
+
+  it("records the exact forge stage error for an invalid episode", async () => {
+    callStep5StructuredMock.mockRejectedValueOnce(new Error("forge exploded"));
+
+    const result = await runSuiteB("live", LIVE_CONFIG);
+
+    expect(result.episodes[0]).toMatchObject({
+      valid: false,
+      playable: false,
+      turnsRun: 0,
+      puzzleSolved: false,
+      error: "forge: forge exploded",
+    });
+    expect(result.playableEpisodes).toBe(4);
+  });
+
+  it("keeps blueprint validity when a later director turn fails", async () => {
+    const { blueprint, beat } = diagnosticFixture();
+    callStep5StructuredMock
+      .mockResolvedValueOnce(structured(blueprint))
+      .mockResolvedValueOnce(structured(beat))
+      .mockRejectedValueOnce(new Error("turn exploded"));
+
+    const result = await runSuiteB("live", LIVE_CONFIG);
+
+    expect(result.episodes[0]).toMatchObject({
+      valid: true,
+      playable: false,
+      turnsRun: 1,
+      puzzleSolved: false,
+      error: "turn: turn exploded",
+    });
+    expect(result.playableEpisodes).toBe(4);
+  });
+
+  it("keeps blueprint validity when the final epilogue fails", async () => {
+    const { blueprint, beat } = diagnosticFixture();
+    callStep5StructuredMock
+      .mockResolvedValueOnce(structured(blueprint))
+      .mockResolvedValueOnce(structured(beat))
+      .mockResolvedValueOnce(structured(beat))
+      .mockRejectedValueOnce(new Error("epilogue exploded"));
+
+    const result = await runSuiteB("live", LIVE_CONFIG);
+
+    expect(result.episodes[0]).toMatchObject({
+      valid: true,
+      playable: false,
+      turnsRun: 2,
+      puzzleSolved: true,
+      error: "epilogue: epilogue exploded",
+    });
+    expect(result.playableEpisodes).toBe(4);
+  });
+
+  it("surfaces Suite B errors in the markdown table and notes", async () => {
+    const reportDir = await mkdtemp(join(tmpdir(), "step-theater-stress-errors-"));
+    try {
+      const report = await runStressSuite({ mode: "mock", reportDir });
+      report.suiteB.episodes[0]!.error = "turn: synthetic failure | ledger unchanged";
+      const markdown = renderStressMarkdownReport(report);
+
+      expect(markdown).toContain("| Error |");
+      expect(markdown).toContain("turn: synthetic failure \\| ledger unchanged");
+      expect(markdown).toContain("Suite B errors:");
+      expect(markdown).toContain("turn: synthetic failure | ledger unchanged");
+    } finally {
+      for (const file of await readdir(reportDir)) {
+        await unlink(join(reportDir, file));
+      }
+      await rmdir(reportDir);
+    }
   });
 
   it("runs all three suites offline and writes separate deterministic mock reports", async () => {
@@ -45,6 +175,7 @@ describe("extreme Step 5 stress runner", () => {
           verdictScore: 100,
         });
         expect(episode.tokenBytes).toBeGreaterThan(30);
+        expect(episode.error).toBeUndefined();
       }
 
       expect(result.suiteC.totalVectors).toBe(5);

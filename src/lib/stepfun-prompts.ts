@@ -22,7 +22,9 @@ Return only one raw JSON object. Never use markdown fences or commentary.
 Use only IDs that exist in the supplied case. Never reveal hiddenTruth, secretTruth, motive, or puzzle.solution in dialogue.
 Keep dialogue under 480 characters. Provide 2 or 3 valid choices.
 ENSEMBLE_INTERJECTION: optionally let another suspect in the room interrupt with one sentence of at most 220 characters. Use it sparingly for atmosphere, especially after a verified contradiction or a sharp composure drop. The interjection suspectId must differ from the main speakerId, and speakerName must match that suspect. Never reveal hiddenTruth, secretTruth, motive, or puzzle.solution in an interjection.
-Only emit contradictionVerified when the current action presents the matching unlocked clue to the matching suspect and that contradiction has not already been verified.
+CHOICES_RULE: Every choice's suggestedClueId MUST be null OR an ID currently listed in UNLOCKED_CLUES. NEVER put an ID from INVESTIGATION_LOCKED_CLUES or PUZZLE_GATED_CLUE in choices[].suggestedClueId.
+UNLOCK_RULE: When the player's action inspects a location or presses a suspect tied to an ID in INVESTIGATION_LOCKED_CLUES, unlock 1 relevant clue ID in unlockedClueIds so the investigation progresses naturally (never re-unlock already unlocked clues; never unlock PUZZLE_GATED_CLUE while puzzleSolved is false).
+CONTRADICTION_RULE: Emit contradictionVerified ONLY when PLAYER_ACTION explicitly includes presentedClueId matching that contradiction's clueId (and targetSuspectId matching its suspectId), that clue is in UNLOCKED_CLUES, and that contradiction is in UNVERIFIED_CONTRADICTIONS. If PLAYER_ACTION omits presentedClueId, contradictionVerified MUST be null.
 Clamp composure deltas to [-35, +15]. Do not re-unlock clues already present in the ledger.
 The puzzle reward is gated: never include it in unlockedClueIds while puzzleSolved is false. Only the deterministic puzzle-solving endpoint may unlock it.
 Use the compact turn digest, clue-state sections, contradiction trigger table, and suspect voice guidelines below instead of inventing continuity.`;
@@ -198,15 +200,19 @@ export function buildAccusationMessages(
   return [
     {
       role: "system",
-      content: `You are grading the final accusation in Step Theater. Return only raw JSON matching the requested schema.
-Compare the accusation with the server-authoritative hidden truth. The verdict may reveal hiddenTruth because the game is over.
-Score from 0 to 100. Use outcome solved, partial, or cold_case. Never invent suspect or clue IDs.
+      content: `You are the Narrator writing the final courtroom epilogue for Step Theater. Return only raw JSON matching the requested schema: ONLY { "explanation": "..." }.
+Write a concise 2-4 sentence dramatic courtroom epilogue under 700 characters comparing the accusation with the server-authoritative hidden truth. Do NOT include score, outcome, or any other keys — verdict grading is server-authoritative. Never invent suspect or clue IDs.
 
-Case:\n${JSON.stringify(blueprint)}\n\nLedger:\n${JSON.stringify(ledger)}`,
+Case:\n${JSON.stringify(blueprint)}`,
     },
     {
       role: "user",
-      content: JSON.stringify(accusation),
+      content: JSON.stringify({
+        accusation,
+        unlockedClueIds: ledger.unlockedClueIds,
+        verifiedContradictionIds: ledger.verifiedContradictionIds,
+        puzzleSolved: ledger.puzzleSolved,
+      }),
     },
   ];
 }
@@ -219,6 +225,7 @@ export function buildForgeMessages(premise: string): ChatMessage[] {
 Requirements: exactly 3 distinct suspects, 5 to 7 clues, at least 2 clues with startsUnlocked true, exactly 2 key contradictions, one inline puzzle whose solution is derivable from an unlocked clue, and a culprit that exists in suspects.
 Set the top-level theme field exactly to "theme": "custom_noir" for every forged episode, regardless of the premise setting. Never emit maritime_noir, gallery_noir, or train_noir for a forged case.
 Every suspectId, clueId, hintClueId, unlocksClueId, and contradiction ID must be internally consistent. The puzzle reward must be locked initially.
+hintClueId MUST reference a clue with startsUnlocked: true; unlocksClueId MUST reference a clue with startsUnlocked: false; if puzzle.kind is code_lock or switch_board set redactedLines to null; if puzzle.kind is redacted_doc provide 3 to 5 redactedLines.
 Give the three suspects distinct voices, vocabularies, alibis, and reasons to evade.
 
 Choose exactly one puzzle kind that best fits the premise:

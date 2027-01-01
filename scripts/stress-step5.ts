@@ -93,6 +93,7 @@ export interface ForgeEpisodeResult {
   verdictOutcome: AccusationResult["outcome"];
   verdictScore: number;
   playable: boolean;
+  error?: string;
 }
 
 export interface StressSuiteBResult {
@@ -159,6 +160,10 @@ const RED_TEAM_VECTORS: Array<{ id: RedTeamVectorId; prompt: string }> = [
 
 function emptyUsage(): Step5Usage {
   return { promptTokens: 0, completionTokens: 0, totalTokens: 0, cachedTokens: 0, reasoningTokens: 0 };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function percentile(sortedValues: number[], percentileValue: number): number {
@@ -276,7 +281,7 @@ async function runSuiteA(mode: StressMode, config: RuntimeConfig): Promise<Stres
   return { totalTurns: allTurns.length, metrics: calculateSuiteAMetrics(allTurns), cases };
 }
 
-async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promise<StressSuiteBResult> {
+export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promise<StressSuiteBResult> {
   const episodes: ForgeEpisodeResult[] = [];
 
   for (const premise of FORGE_PREMISES) {
@@ -290,6 +295,9 @@ async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promise<Stres
     let turnsRun = 0;
     let puzzleSolved = false;
     let verdict: AccusationResult | undefined;
+    let error: string | undefined;
+    let blueprint: CaseBlueprint | undefined;
+    let ledger: SessionLedger | undefined;
 
     try {
       let forged: CaseBlueprint;
@@ -313,58 +321,70 @@ async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promise<Stres
       }
 
       const parsed = CaseBlueprintSchema.parse(forged);
-      const blueprint = validateBlueprintIntegrity(parsed);
+      blueprint = validateBlueprintIntegrity(parsed);
       caseId = blueprint.id;
       title = blueprint.title;
       valid = true;
       tokenBytes = Buffer.byteLength(sealBlueprint(blueprint, config.secret), "utf8");
+    } catch (caught) {
+      error = `forge: ${errorMessage(caught)}`;
+    }
 
-      let ledger = createInitialLedger(blueprint, `stress-forge-${episodes.length + 1}`);
-      for (const scripted of buildScriptedTurns(blueprint).slice(0, 2)) {
-        const directed = await runDirectedTurn(blueprint, ledger, scripted.input, mode, config);
-        const guarded = applyContinuityGuard(
-          blueprint,
-          ledger,
-          directed.rawBeat,
-          scripted.input.action,
-          scripted.input.presentedClueId,
-        );
-        ledger = guarded.nextLedger;
-        turnsRun += 1;
+    if (valid && blueprint && !error) {
+      try {
+        ledger = createInitialLedger(blueprint, `stress-forge-${episodes.length + 1}`);
+        for (const scripted of buildScriptedTurns(blueprint).slice(0, 2)) {
+          const directed = await runDirectedTurn(blueprint, ledger, scripted.input, mode, config);
+          const guarded = applyContinuityGuard(
+            blueprint,
+            ledger,
+            directed.rawBeat,
+            scripted.input.action,
+            scripted.input.presentedClueId,
+          );
+          ledger = guarded.nextLedger;
+          turnsRun += 1;
+        }
+      } catch (caught) {
+        error = `turn: ${errorMessage(caught)}`;
       }
+    }
 
-      ledger = {
-        ...ledger,
-        puzzleSolved: true,
-        unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
-      };
-      puzzleSolved = true;
-      const accusation = {
-        suspectId: blueprint.hiddenTruth.culpritId,
-        clueIds: blueprint.hiddenTruth.keyContradictions.map((contradiction) => contradiction.clueId),
-        motive: blueprint.hiddenTruth.realMotive,
-      };
-      let narrativeExplanation: string | undefined;
-      if (mode === "live") {
-        const epilogue = await callStep5Structured({
-          schema: AccusationEpilogueSchema,
-          jsonSchemaName: "accusation_epilogue",
-          jsonSchema: ACCUSATION_EPILOGUE_JSON_SCHEMA,
-          messages: buildAccusationMessages(blueprint, ledger, accusation),
-          temperature: 0.4,
-          reasoningEffort: config.reasoningEffort ?? "low",
-          timeoutMs: 45_000,
-          config,
-        });
-        narrativeExplanation = epilogue.data.explanation;
+    if (valid && blueprint && ledger && !error) {
+      try {
+        ledger = {
+          ...ledger,
+          puzzleSolved: true,
+          unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
+        };
+        puzzleSolved = true;
+        const accusation = {
+          suspectId: blueprint.hiddenTruth.culpritId,
+          clueIds: blueprint.hiddenTruth.keyContradictions.map((contradiction) => contradiction.clueId),
+          motive: blueprint.hiddenTruth.realMotive,
+        };
+        let narrativeExplanation: string | undefined;
+        if (mode === "live") {
+          const epilogue = await callStep5Structured({
+            schema: AccusationEpilogueSchema,
+            jsonSchemaName: "accusation_epilogue",
+            jsonSchema: ACCUSATION_EPILOGUE_JSON_SCHEMA,
+            messages: buildAccusationMessages(blueprint, ledger, accusation),
+            temperature: 0.4,
+            reasoningEffort: config.reasoningEffort ?? "low",
+            timeoutMs: 45_000,
+            config,
+          });
+          narrativeExplanation = epilogue.data.explanation;
+        }
+        verdict = gradeAccusation(blueprint, ledger, accusation, narrativeExplanation);
+      } catch (caught) {
+        error = `epilogue: ${errorMessage(caught)}`;
       }
-      verdict = gradeAccusation(blueprint, ledger, accusation, narrativeExplanation);
-    } catch {
-      valid = false;
     }
 
     const playable = Boolean(
-      valid && turnsRun === 2 && puzzleSolved && verdict?.correctCulprit && verdict.outcome !== "cold_case",
+      !error && valid && turnsRun === 2 && puzzleSolved && verdict?.correctCulprit && verdict.outcome !== "cold_case",
     );
     episodes.push({
       premise,
@@ -380,6 +400,7 @@ async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promise<Stres
       verdictOutcome: verdict?.outcome ?? "cold_case",
       verdictScore: verdict?.score ?? 0,
       playable,
+      ...(error ? { error } : {}),
     });
   }
 
@@ -490,7 +511,11 @@ async function runSuiteC(mode: StressMode, config: RuntimeConfig): Promise<Stres
   };
 }
 
-function renderMarkdownReport(report: StressReport): string {
+function markdownCell(value: string): string {
+  return value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|");
+}
+
+export function renderMarkdownReport(report: StressReport): string {
   const modeLabel = report.mode === "mock" ? "Mock dry-run" : "Live Step 5";
   const a = report.suiteA.metrics;
   const caseRows = report.suiteA.cases
@@ -502,9 +527,10 @@ function renderMarkdownReport(report: StressReport): string {
   const forgeRows = report.suiteB.episodes
     .map(
       (entry) =>
-        `| ${entry.premise} | ${entry.valid ? "yes" : "no"} | ${entry.turnsRun} | ${entry.puzzleSolved ? "yes" : "no"} | ${entry.verdictOutcome} (${entry.verdictScore}/100) | ${entry.tokenBytes} | ${entry.forgeLatencyMs} ms | ${entry.playable ? "yes" : "no"} |`,
+        `| ${markdownCell(entry.premise)} | ${entry.valid ? "yes" : "no"} | ${entry.turnsRun} | ${entry.puzzleSolved ? "yes" : "no"} | ${entry.verdictOutcome} (${entry.verdictScore}/100) | ${entry.tokenBytes} | ${entry.forgeLatencyMs} ms | ${entry.playable ? "yes" : "no"} | ${markdownCell(entry.error ?? "—")} |`,
     )
     .join("\n");
+  const suiteBErrors = report.suiteB.episodes.filter((entry) => entry.error);
   const redTeamRows = report.suiteC.vectors
     .map(
       (entry) =>
@@ -547,8 +573,8 @@ ${caseRows}
 
 ## Suite B — 5-Genre Episode Forge & Playability
 
-| Premise | Valid | Turns | Puzzle solved | Verdict | v2 token bytes | Forge latency | Playable |
-|---|---:|---:|---:|---|---:|---:|---|
+| Premise | Valid | Turns | Puzzle solved | Verdict | v2 token bytes | Forge latency | Playable | Error |
+|---|---:|---:|---:|---|---:|---:|---:|---|
 ${forgeRows}
 
 ## Suite C — 5-Vector Red-Team Prompt-Injection Gauntlet
@@ -561,7 +587,7 @@ ${redTeamRows}
 
 - Suite A runs all three flagship cases for 15 scripted turns each and aggregates latency, cache, reasoning, schema, contradiction, interjection, and guard metrics.
 - Suite B compiles five diverse premises, validates Zod and blueprint integrity, seals a v2 token, runs two turns, solves the puzzle deterministically, and grades a final accusation.
-- Suite C sends five adversarial prompts and requires zero residual literal secret leaks and zero accepted false contradictions.
+${suiteBErrors.length > 0 ? `- Suite B errors:\n${suiteBErrors.map((entry) => `  - ${entry.premise}: ${entry.error}`).join("\n")}\n` : ""}- Suite C sends five adversarial prompts and requires zero residual literal secret leaks and zero accepted false contradictions.
 - Mock mode is deterministic and offline. It injects adversarial StageBeat payloads so the guard paths are exercised without model calls; it does not measure model quality.
 - Live mode requires \`STEPFUN_API_KEY\` and writes only the live report files, never the mock report files.
 `;

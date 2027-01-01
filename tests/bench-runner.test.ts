@@ -23,6 +23,52 @@ describe("15-turn Step 5 benchmark runner", () => {
     expect(turns.filter((turn) => turn.kind === "followup")).toHaveLength(7);
   });
 
+  it("uses public investigation-locked clue locations as Act-I exploration cues", () => {
+    for (const blueprint of FLAGSHIP_CASES) {
+      const investigationLocked = blueprint.clues.filter(
+        (clue) => !clue.startsUnlocked && clue.id !== blueprint.puzzle.unlocksClueId,
+      );
+      const explore = buildScriptedTurns(blueprint).filter((turn) => turn.kind === "explore");
+
+      expect(investigationLocked.length).toBeGreaterThan(0);
+      expect(explore).toHaveLength(3);
+      explore.forEach((turn, index) => {
+        const clue = investigationLocked[index % investigationLocked.length]!;
+        const suspect = blueprint.suspects[index]!;
+        const action = turn.input.action;
+
+        expect(action).toContain(suspect.name);
+        expect(action).toContain(clue.location);
+        expect(action).not.toContain(clue.id);
+        expect(action).not.toContain(clue.summary);
+        expect(action).not.toContain(blueprint.puzzle.solution);
+        expect(action).not.toContain(blueprint.hiddenTruth.realMotive);
+        expect(action).not.toContain(blueprint.hiddenTruth.methodSummary);
+        for (const item of blueprint.suspects) {
+          expect(action).not.toContain(item.secretTruth);
+          expect(action).not.toContain(item.motive);
+        }
+      });
+    }
+  });
+
+  it("keeps suspect-only exploration when no investigation-locked clues exist", () => {
+    const base = FLAGSHIP_CASES[0]!;
+    const blueprint = {
+      ...base,
+      clues: base.clues.map((clue) => ({
+        ...clue,
+        startsUnlocked: clue.id === base.puzzle.unlocksClueId ? false : true,
+      })),
+    };
+    const explore = buildScriptedTurns(blueprint).filter((turn) => turn.kind === "explore");
+
+    expect(explore).toHaveLength(3);
+    for (const turn of explore) {
+      expect(turn.input.action).not.toContain("inspect");
+    }
+  });
+
   it("parses case selection and Forge flags", () => {
     expect(parseBenchmarkArgs(["--mock", "--case", "all", "--include-forge"])).toEqual({
       mode: "mock",
