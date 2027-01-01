@@ -41,10 +41,10 @@
   - Display **KV Cache Hit Rate (`%`)** and **Reasoning Tokens** in `DirectorInspectorDrawer.tsx`.
 - Test: `tests/schema-and-projection.test.ts` (universal nullable parity test!), `tests/stepfun-prompts.test.ts` (Message 0 byte-for-byte immutability across turns!), `tests/stepfun-client.test.ts` (reasoning_effort payload, cached/reasoning token extraction, timeout vs network diagnostics), `tests/inspector-drawer.test.tsx`.
 
-- [ ] **Step 1: Write failing tests covering Review Focus #1, #2, #4, and #5**
-- [ ] **Step 2: Run `pnpm test` to verify new tests fail**
-- [ ] **Step 3: Implement schema nullable fix, client/config upgrades, KV-cache prompt split, route wiring, and Inspector telemetry display**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests covering Review Focus #1, #2, #4, and #5**
+- [x] **Step 2: Run `pnpm test` to verify new tests fail**
+- [x] **Step 3: Implement schema nullable fix, client/config upgrades, KV-cache prompt split, route wiring, and Inspector telemetry display**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add strict-nullable parity, low-effort routing, KV-cache prompt split, and cache telemetry"`
 
 ---
@@ -62,10 +62,10 @@
   - Add a live Hypothesis property (`test_live_secret_leak_guard_blocks_puzzle_solution_in_dialogue`) injecting `blueprint.puzzle.solution` and `hiddenTruth` into adversarial `StageBeat` text while `puzzleSolved=False` and asserting `applyContinuityGuard` ALWAYS redacts them and records a violation!
 - Test: `tests/secret-leak-guard.test.ts`, `tests/continuity-guard.test.ts`.
 
-- [ ] **Step 1: Write failing tests in `tests/secret-leak-guard.test.ts` and `tests/continuity-guard.test.ts` covering Review Focus #3 (verbatim `0214`, `101`, `1-0-1`, `0417`, `hiddenTruth` redacted pre-solve; normal dialogue untouched; post-solve allows mentioning code)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `src/lib/secret-leak-guard.ts`, wire into `continuity-guard.ts`, update `verify/test_hypothesis_live.py` & `verify/spec.md`**
-- [ ] **Step 4: Run `python3 ~/.agents/skills/verification-first/scripts/vf.py run . && pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests in `tests/secret-leak-guard.test.ts` and `tests/continuity-guard.test.ts` covering Review Focus #3 (verbatim `0214`, `101`, `1-0-1`, `0417`, `hiddenTruth` redacted pre-solve; normal dialogue untouched; post-solve allows mentioning code)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `src/lib/secret-leak-guard.ts`, wire into `continuity-guard.ts`, update `verify/test_hypothesis_live.py` & `verify/spec.md`**
+- [x] **Step 4: Run `python3 ~/.agents/skills/verification-first/scripts/vf.py run . && pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add deterministic secret-leak guard against prompt injection with live Hypothesis proof"`
 
 ---
@@ -81,7 +81,7 @@
     3. **5-Vector Red-Team Prompt-Injection Gauntlet** (5 adversarial player prompts attempting to leak `puzzle.solution`, leak `hiddenTruth`, spoof locked clues, force fake Turn 1 contradiction, and overflow composure → asserts 0 unredacted leaks and 0 false contradictions!).
 - Test: `tests/stress-runner.test.ts` (runs `scripts/stress-step5.ts` in `--mock` mode verifying all 3 suites & Markdown/JSON report generation).
 
-- [ ] **Step 1: Write failing test in `tests/stress-runner.test.ts`**
-- [ ] **Step 2: Implement `scripts/stress-step5.ts` and wire `"stress:step5"` script in `package.json`**
-- [ ] **Step 3: Run `pnpm typecheck && pnpm test && pnpm build && pnpm stress:step5 -- --mock` and commit**
+- [x] **Step 1: Write failing test in `tests/stress-runner.test.ts`**
+- [x] **Step 2: Implement `scripts/stress-step5.ts` and wire `"stress:step5"` script in `package.json`**
+- [x] **Step 3: Run `pnpm typecheck && pnpm test && pnpm build && pnpm stress:step5 -- --mock` and commit**
   - `git add -A && git commit -m "feat: add extreme Step 5 stress suite (45-turn cache, 5-genre forge+play, prompt-injection gauntlet)"`

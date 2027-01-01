@@ -13,7 +13,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bench:step5": "tsx scripts/bench-step5.ts"
+    "bench:step5": "tsx scripts/bench-step5.ts",
+    "stress:step5": "tsx scripts/stress-step5.ts"
   },
   "dependencies": {
     "lucide-react": "^1.98.0",
