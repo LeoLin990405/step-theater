@@ -3,8 +3,13 @@ import { ApiError, handleApiError, jsonResponse, parseRequest, readJson } from "
 import { getRuntimeConfig } from "../../../lib/config";
 import { runMockForge } from "../../../lib/mock-director";
 import { sealBlueprint } from "../../../lib/sealed-token";
-import { CASE_BLUEPRINT_JSON_SCHEMA, CaseBlueprintSchema, projectPublicCase } from "../../../lib/schema";
-import { callStep5Structured } from "../../../lib/stepfun-client";
+import {
+  CASE_BLUEPRINT_JSON_SCHEMA,
+  CaseBlueprintSchema,
+  projectPublicCase,
+  type CaseBlueprint,
+} from "../../../lib/schema";
+import { forgeCaseWithTimeoutHedge, type ForgeHedgeResult } from "../../../lib/forge-runner";
 import { buildForgeMessages } from "../../../lib/stepfun-prompts";
 import { BlueprintIntegrityError, validateBlueprintIntegrity } from "../../../lib/validate-blueprint";
 
@@ -15,7 +20,11 @@ export async function POST(request: Request) {
   try {
     const input = parseRequest(ForgeRequestSchema, await readJson(request));
     const config = getRuntimeConfig();
-    let blueprint;
+    let blueprint: CaseBlueprint;
+    let meta: Pick<
+      ForgeHedgeResult<CaseBlueprint>,
+      "latencyMs" | "attempts" | "retriedAfterTimeout" | "repaired" | "usage"
+    > | undefined;
 
     if (config.allowMock) {
       blueprint = runMockForge(input.premise);
@@ -23,17 +32,23 @@ export async function POST(request: Request) {
       if (!config.apiKey) {
         throw new ApiError("UPSTREAM_UNAVAILABLE", "STEPFUN_API_KEY is not configured", 503, true);
       }
-      const result = await callStep5Structured({
+      const result = await forgeCaseWithTimeoutHedge({
         schema: CaseBlueprintSchema,
         jsonSchemaName: "case_blueprint",
         jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
         messages: buildForgeMessages(input.premise),
         temperature: 0.7,
         reasoningEffort: config.reasoningEffort ?? "low",
-        timeoutMs: 75_000,
         config,
       });
       blueprint = result.data;
+      meta = {
+        latencyMs: result.latencyMs,
+        attempts: result.attempts,
+        retriedAfterTimeout: result.retriedAfterTimeout,
+        repaired: result.repaired,
+        usage: result.usage,
+      };
     }
 
     const validated = validateBlueprintIntegrity(blueprint);
@@ -42,6 +57,7 @@ export async function POST(request: Request) {
       ok: true,
       caseView: projectPublicCase(validated),
       caseToken,
+      ...(meta ? { meta } : {}),
     });
   } catch (error) {
     if (error instanceof BlueprintIntegrityError) {

@@ -49,7 +49,12 @@ export function EpisodeForgeBar({ onCreated }: { onCreated?: (payload: ForgePayl
   }
 
   return (
-    <section className="border border-stage-line bg-stage-surface p-5 sm:p-6" aria-labelledby="forge-heading">
+    <section
+      className="border border-stage-line bg-stage-surface p-5 sm:p-6"
+      aria-labelledby="forge-heading"
+      aria-busy={loading}
+      data-forge-state={loading ? "pending" : "idle"}
+    >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="forge-heading" className="font-serif text-2xl text-stage-chalk">

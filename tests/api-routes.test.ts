@@ -305,7 +305,7 @@ describe("Step Theater API routes", () => {
       const forgeResponse = await post(forge, { premise: "A Prague chess mystery." });
 
       expect([turnResponse.status, accuseResponse.status, forgeResponse.status]).toEqual([200, 200, 200]);
-      expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([45_000, 45_000, 75_000]);
+      expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([45_000, 45_000, 32_000]);
       const requestBodies = fetchMock.mock.calls.map(([, init]) =>
         JSON.parse(String(init?.body)) as { reasoning_effort?: string },
       );
@@ -313,6 +313,120 @@ describe("Step Theater API routes", () => {
     } finally {
       timeoutSpy.mockRestore();
     }
+  });
+
+  it("returns backward-compatible Forge metadata after one live attempt", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const blueprint = runMockForge("A Prague chess mystery.");
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(blueprint) } }],
+          usage: {
+            prompt_tokens: 1000,
+            completion_tokens: 700,
+            total_tokens: 1700,
+            prompt_tokens_details: { cached_tokens: 500 },
+            completion_tokens_details: { reasoning_tokens: 80 },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await post(forge, { premise: "A Prague chess mystery." });
+    const body = (await response.json()) as {
+      ok: boolean;
+      caseView: { id: string };
+      caseToken: string;
+      meta: {
+        latencyMs: number;
+        attempts: number;
+        retriedAfterTimeout: boolean;
+        repaired: boolean;
+        usage: { promptTokens: number; cachedTokens: number; reasoningTokens: number };
+      };
+    };
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      ok: true,
+      caseView: { id: blueprint.id },
+      caseToken: expect.any(String),
+      meta: {
+        latencyMs: expect.any(Number),
+        attempts: 1,
+        retriedAfterTimeout: false,
+        repaired: false,
+        usage: { promptTokens: 1000, cachedTokens: 500, reasoningTokens: 80 },
+      },
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(JSON.stringify(body)).not.toContain("test-key");
+    expect(JSON.stringify(body)).not.toContain("hiddenTruth");
+  });
+
+  it("automatically hedges a live Forge timeout within the 57-second budget", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const blueprint = runMockForge("A Prague chess mystery.");
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: JSON.stringify(blueprint) } }] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+
+    try {
+      const response = await post(forge, { premise: "A Prague chess mystery." });
+      const body = (await response.json()) as {
+        ok: boolean;
+        meta: { attempts: number; retriedAfterTimeout: boolean; repaired: boolean };
+      };
+
+      expect(response.status).toBe(200);
+      expect(body.meta).toMatchObject({ attempts: 2, retriedAfterTimeout: true, repaired: false });
+      expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([32_000, 25_000]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
+  it("does not retry a live Forge HTTP 500", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "server failure" } }), { status: 500 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await post(forge, { premise: "A Prague chess mystery." });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, code: "UPSTREAM_UNAVAILABLE" });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("returns a typed timeout error after the bounded second Forge attempt", async () => {
+    vi.stubEnv("STEP_THEATER_ALLOW_MOCK", "0");
+    vi.stubEnv("STEPFUN_API_KEY", "test-key");
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(
+      new DOMException("timed out", "TimeoutError"),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await post(forge, { premise: "A Prague chess mystery." });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, code: "UPSTREAM_TIMEOUT", retryable: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("verifies puzzle answers exactly and never leaks the solution", async () => {

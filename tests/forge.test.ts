@@ -10,6 +10,14 @@ import {
   validateBlueprintIntegrity,
 } from "../src/lib/validate-blueprint";
 import { buildForgeMessages } from "../src/lib/stepfun-prompts";
+import { forgeCaseWithTimeoutHedge } from "../src/lib/forge-runner";
+import {
+  Step5SchemaError,
+  Step5UpstreamError,
+  type CallStep5StructuredOptions,
+  type Step5StructuredResult,
+} from "../src/lib/stepfun-client";
+import { CASE_BLUEPRINT_JSON_SCHEMA, CaseBlueprintSchema } from "../src/lib/schema";
 
 function post(handler: (request: Request) => Promise<Response>, body: unknown): Promise<Response> {
   return handler(
@@ -20,6 +28,133 @@ function post(handler: (request: Request) => Promise<Response>, body: unknown): 
     }),
   );
 }
+
+type MockForge = ReturnType<typeof runMockForge>;
+type ForgeStep5Call = (
+  options: CallStep5StructuredOptions<MockForge>,
+) => Promise<Step5StructuredResult<MockForge>>;
+
+function successfulForge(): Step5StructuredResult<MockForge> {
+  return {
+    data: runMockForge("A stolen painting during a Vienna blackout."),
+    repaired: false,
+    usage: {
+      promptTokens: 1200,
+      completionTokens: 800,
+      totalTokens: 2000,
+      cachedTokens: 600,
+      reasoningTokens: 120,
+    },
+    latencyMs: 100,
+  };
+}
+
+function runnerOptions(callStep5: ForgeStep5Call, now: () => number = () => 0) {
+  return {
+    schema: CaseBlueprintSchema,
+    jsonSchemaName: "case_blueprint",
+    jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
+    messages: buildForgeMessages("A stolen painting during a Vienna blackout."),
+    temperature: 0.7,
+    config: {
+      apiKey: "test-key",
+      baseUrl: "https://api.stepfun.test/v1",
+      model: "step-5",
+      secret: undefined,
+      allowMock: false,
+      mode: "live" as const,
+    },
+    callStep5,
+    now,
+  };
+}
+
+describe("Task 27 bounded Forge timeout hedge", () => {
+  it("returns a fast single-attempt result with bounded timeout and metadata", async () => {
+    let clock = 0;
+    const result = successfulForge();
+    const callStep5 = vi.fn<ForgeStep5Call>().mockImplementation(async () => {
+      clock = 125;
+      return result;
+    });
+
+    await expect(
+      forgeCaseWithTimeoutHedge(runnerOptions(callStep5, () => clock)),
+    ).resolves.toEqual({
+      data: result.data,
+      latencyMs: 125,
+      repaired: false,
+      usage: result.usage,
+      attempts: 1,
+      retriedAfterTimeout: false,
+    });
+    expect(callStep5).toHaveBeenCalledOnce();
+    expect(callStep5.mock.calls[0]?.[0].timeoutMs).toBe(32_000);
+  });
+
+  it("retries only a timeout and caps the second attempt at 25 seconds", async () => {
+    let clock = 0;
+    const result = successfulForge();
+    const callStep5 = vi.fn<ForgeStep5Call>()
+      .mockImplementationOnce(async () => {
+        clock = 31_500;
+        throw new Step5UpstreamError("timed out", { kind: "timeout", code: "UPSTREAM_TIMEOUT" });
+      })
+      .mockImplementationOnce(async () => {
+        clock = 55_500;
+        return result;
+      });
+
+    await expect(
+      forgeCaseWithTimeoutHedge(runnerOptions(callStep5, () => clock)),
+    ).resolves.toMatchObject({
+      data: result.data,
+      latencyMs: 55_500,
+      attempts: 2,
+      retriedAfterTimeout: true,
+    });
+    expect(callStep5.mock.calls.map(([options]) => options.timeoutMs)).toEqual([32_000, 25_000]);
+  });
+
+  it("uses only the remaining total budget when the first timeout consumed more than 32 seconds", async () => {
+    let clock = 0;
+    const callStep5 = vi.fn<ForgeStep5Call>()
+      .mockImplementationOnce(async () => {
+        clock = 52_000;
+        throw new Step5UpstreamError("timed out", { kind: "timeout" });
+      })
+      .mockResolvedValueOnce(successfulForge());
+
+    await forgeCaseWithTimeoutHedge({
+      ...runnerOptions(callStep5, () => clock),
+      firstAttemptTimeoutMs: 50_000,
+    });
+
+    expect(callStep5.mock.calls.map(([options]) => options.timeoutMs)).toEqual([50_000, 5_000]);
+  });
+
+  it.each([
+    ["http", new Step5UpstreamError("HTTP 500", { status: 500, kind: "http" })],
+    ["network", new Step5UpstreamError("network", { kind: "network" })],
+    ["configuration", new Step5UpstreamError("configuration", { kind: "configuration" })],
+    ["schema", new Step5SchemaError("invalid schema")],
+  ])("propagates %s failures immediately without retrying", async (_label, error) => {
+    const callStep5 = vi.fn<ForgeStep5Call>().mockRejectedValue(error);
+
+    await expect(forgeCaseWithTimeoutHedge(runnerOptions(callStep5))).rejects.toBe(error);
+    expect(callStep5).toHaveBeenCalledOnce();
+  });
+
+  it("propagates the second timeout after exactly two attempts", async () => {
+    const secondTimeout = new Step5UpstreamError("second timeout", { kind: "timeout" });
+    const callStep5 = vi.fn<ForgeStep5Call>()
+      .mockRejectedValueOnce(new Step5UpstreamError("first timeout", { kind: "timeout" }))
+      .mockRejectedValueOnce(secondTimeout);
+
+    await expect(forgeCaseWithTimeoutHedge(runnerOptions(callStep5))).rejects.toBe(secondTimeout);
+    expect(callStep5).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("Episode Forge", () => {
   beforeEach(() => {

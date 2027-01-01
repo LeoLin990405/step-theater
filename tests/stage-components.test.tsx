@@ -401,6 +401,9 @@ describe("Task 16 cinematic stage craft", () => {
     expect(forge).toContain("Planting clues");
     expect(forge).toContain("Wiring contradictions");
     expect(forge).toContain("Sealing truth ledger");
+    expect(forge).toContain('data-forge-reroute="pending"');
+    expect(forge).toContain("Re-routing to a faster stagehand…");
+    expect(turn).not.toContain("Re-routing to a faster stagehand…");
     expect(renderToStaticMarkup(<StageCurtainLoader mode="turn" active={false} />)).toBe("");
   });
 

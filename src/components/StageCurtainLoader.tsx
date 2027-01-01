@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FORGE_FIRST_ATTEMPT_TIMEOUT_MS } from "../lib/forge-timing";
 
 interface StageCurtainLoaderProps {
   mode: "turn" | "forge";
@@ -14,7 +15,15 @@ const LOADER_PHASES = {
 
 export function StageCurtainLoader({ mode, active }: StageCurtainLoaderProps) {
   const [phase, setPhase] = useState(0);
+  const [showReroute, setShowReroute] = useState(false);
   const phases = LOADER_PHASES[mode];
+
+  useEffect(() => {
+    setShowReroute(false);
+    if (!active || mode !== "forge") return;
+    const timer = window.setTimeout(() => setShowReroute(true), FORGE_FIRST_ATTEMPT_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [active, mode]);
 
   useEffect(() => {
     if (!active) {
@@ -52,6 +61,17 @@ export function StageCurtainLoader({ mode, active }: StageCurtainLoaderProps) {
           <p className="mt-0.5 text-xs text-muted-chalk">Please keep the house lights low.</p>
         </div>
       </div>
+      {mode === "forge" && (
+        <p
+          data-forge-reroute={showReroute ? "visible" : "pending"}
+          aria-hidden={!showReroute}
+          className={`mt-3 text-xs italic text-muted-chalk transition-opacity duration-500 ${
+            showReroute ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          Re-routing to a faster stagehand…
+        </p>
+      )}
       <ol className="mt-4 space-y-2">
         {phases.map((label, index) => {
           const state = index < phase ? "complete" : index === phase ? "active" : "upcoming";

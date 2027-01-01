@@ -27,6 +27,7 @@ export interface CallStep5StructuredOptions<T> {
   temperature: number;
   reasoningEffort?: ReasoningEffort;
   timeoutMs?: number;
+  deadlineAt?: number;
   fetchImpl?: typeof fetch;
   config?: RuntimeConfig;
 }
@@ -169,8 +170,19 @@ export async function callStep5Structured<T>(
   let repairUsed = false;
   let repaired = false;
   while (true) {
+    const remainingDeadlineMs =
+      options.deadlineAt === undefined
+        ? Number.POSITIVE_INFINITY
+        : Math.ceil(options.deadlineAt - performance.now());
+    if (remainingDeadlineMs <= 0) {
+      throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
+        kind: "timeout",
+        code: "UPSTREAM_TIMEOUT",
+      });
+    }
+    const attemptTimeoutMs = Math.min(timeoutMs, remainingDeadlineMs);
     let response: Response;
-    const signal = AbortSignal.timeout(timeoutMs);
+    const signal = AbortSignal.timeout(attemptTimeoutMs);
     try {
       response = await fetchImpl(`${config.baseUrl}/chat/completions`, {
         method: "POST",
@@ -192,7 +204,7 @@ export async function callStep5Structured<T>(
       const errorName = error instanceof Error ? error.name : "";
       if (signal.aborted || errorName === "AbortError" || errorName === "TimeoutError") {
         throw new Step5UpstreamError(
-          `Step 5 request timed out after ${elapsedMs} ms (limit ${timeoutMs} ms)`,
+          `Step 5 request timed out after ${elapsedMs} ms (limit ${attemptTimeoutMs} ms)`,
           { kind: "timeout", code: "UPSTREAM_TIMEOUT" },
         );
       }
