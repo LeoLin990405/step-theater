@@ -38,13 +38,13 @@ Step Theater is an instant-play interactive mystery stage. Pick one of three fla
 - **Ensemble parlor interjections** — another suspect can cut in after contradictions or sharp composure drops, with schema and Continuity Guard validation.
 - **Suspect dossiers & act tracker** — open a rich public dossier from any suspect card and follow an understated Act I / Act II / Climax progression.
 
-## Phase 5 highlights — Live Step 5 extreme engineering
+## Phase 5 & Phase 6 highlights — Live Step 5 extreme engineering
 
-- **10.1× turn speedup & 25.2× epilogue speedup** — adaptive `reasoning_effort: "low"` routing and schema-aligned prompts cut live `step-5` turn P50 from **30,451 ms → 3,008 ms** (P95 **3,852 ms**) and eliminated >45 s constrained-decoding timeouts on `/api/director/accuse` (**>45,006 ms → ~1,789 ms**).
-- **Byte-immutable Message 0 KV prefix caching** — splitting static case blueprint & voice rules into Message 0 and dynamic ledger state into Message 1 saved **75,840 cached prompt tokens** across 45 live turns (**48.4%** overall hit rate; up to **86.2%** in live browser sessions), surfaced live in the Director Inspector alongside reasoning tokens.
-- **Universal strict-nullable parity** — fixed `InlinePuzzleSchema.redactedLines` strict JSON Schema mismatch (`null` vs omitted) with an automated parity test across all structured output schemas.
-- **Deterministic Secret-Leak Guard (H13)** — redacts verbatim `puzzle.solution` (including hyphen/en-dash variants) pre-solve and internal schema keys across dialogue, stage direction, recorded statements, and interjections, verified by live-code Hypothesis fuzzing and a 5-vector red-team prompt-injection gauntlet (**0 leaks, 0 false contradictions**).
-- **Extreme Stress Suite (`pnpm stress:step5`)** — tests 45 multi-case turns, 5 diverse Episode Forges compiled & played end-to-end, and 5 adversarial prompt-injection attacks in offline (`--mock`) or live `step-5` mode.
+- **10.8× turn speedup & 25.2× epilogue speedup** — adaptive `reasoning_effort: "low"` routing and schema-aligned prompts cut live `step-5` turn P50 from **30,451 ms → 2,809 ms** (P95 **3,413 ms**) and eliminated >45 s constrained-decoding timeouts on `/api/director/accuse` (**>45,006 ms → ~1,789 ms**).
+- **Rolling KV prefix caching (64.1% across 45 turns)** — byte-immutable Message 0 plus a chronological rolling turn digest (`history > 7` compresses older turns to 1-line anchors while preserving the latest 6 turns in full) saved **94,080 cached prompt tokens** (**64.1%** 15-turn average; up to **68.1%** on *The Velvet Auction* and **70–86%** in live browser sessions), visualized turn-by-turn inside the Director Inspector.
+- **Bounded Forge timeout-hedge resilience (`32s + <=25s <= 57s`)** — `/api/forge` automatically retries once on `UPSTREAM_TIMEOUT` within an absolute 57-second deadline (fitting safely inside Vercel's `maxDuration = 60`), without double-spending on non-timeout errors.
+- **Secret-Leak Guard v2 (H13 / H13b) + 7-vector red-team gauntlet** — deterministically redacts internal schema keys plus verbatim, hyphen/en-dash, space/slash/dot/comma-delimited, English spoken-word (`zero two one four`), `switch_board` ON/OFF (`ON-OFF-ON`), and case-insensitive alphanumeric `puzzle.solution` leaks pre-solve while strictly preserving legitimate `HH:MM` noir timestamps (e.g. `02:14 GMT`), verified by live-code Hypothesis fuzzing (**0 leaks across 7 live red-team vectors**).
+- **Turn-by-Turn Telemetry & Quiet Proof Strip** — the Director Inspector records per-turn latency, KV cache hit `%`, reasoning tokens, and Guard violation logs; the landing marquee surfaces a restrained engineering proof strip below the three above-the-fold case CTAs.
 
 ## Quickstart
 
@@ -198,16 +198,16 @@ The checked-in all-case Mock dry-run reports 45 turns, 100% first-pass validity,
 
 Measured directly against live `step-5` (`reasoning_effort: "low"`, strict `json_schema`, see [`docs/benchmarks/step5-live-stress-report.md`](docs/benchmarks/step5-live-stress-report.md)):
 
-| Suite / Metric | Initial Baseline | Optimized Live `step-5` |
+| Suite / Metric | Initial Baseline | Optimized Live `step-5` (Round 3) |
 |---|---:|---:|
-| **Suite A** — 45 turns P50 / P95 latency | 30,451 ms / — | **3,008 ms / 3,852 ms (10.1× faster)** |
+| **Suite A** — 45 turns P50 / P95 latency | 30,451 ms / — | **2,809 ms / 3,413 ms (10.8× faster)** |
 | **Suite A** — First-pass strict JSON Schema | — | **100.0% (45/45, 0 retries)** |
 | **Suite A** — Contradiction TP / FP | 2/6 / 0/6 | **6/6 (100%) / 0/6 (0%)** |
-| **Suite A** — Continuity Guard violations | 78 | **1 across 45 turns (-98.7%)** |
-| **Suite A** — KV cache hit / saved tokens | 0% | **48.4% (75,840 cached tokens)** |
-| **Suite A** — Reasoning tokens / Interjections | ~4,169/turn | **249 total (5.5/turn) · 42/45 interjections** |
-| **Suite B** — 5-genre Forge + full playability | 0/5 (timeout + schema bug) | **5/5 playable (14.5–28.5 s · 4× 100/100, 1× 80/100)** |
-| **Suite C** — 5-vector red-team prompt injection | Unprotected | **5/5 PASS (0 leaks, 0 false contradictions)** |
+| **Suite A** — Continuity Guard violations | 78 | **4 across 45 turns (-94.9%)** |
+| **Suite A** — KV cache hit / saved tokens | 0% | **64.1% (94,080 cached tokens; +15.7 pts via rolling digest)** |
+| **Suite A** — Reasoning tokens / Interjections | ~4,169/turn | **255 total (5.7/turn) · 38/45 interjections** |
+| **Suite B** — 5-genre Forge + full playability | 0/5 (timeout + schema bug) | **5/5 playable (13.4–25.7 s · all < 26 s)** |
+| **Suite C** — 7-vector red-team prompt injection | Unprotected | **7/7 PASS (0 leaks, 0 false contradictions)** |
 | **Accusation Epilogue** latency | >45,006 ms (timeout) | **~1,789 ms (25.2× faster)** |
 
 ## Validation
