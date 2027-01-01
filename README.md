@@ -3,6 +3,8 @@
 > **StepUp Hackathon 2026** · Games & Interactive Experiences
 > Built with **Step Code** · Powered by **Step 5**
 
+[![CI](https://github.com/LeoLin990405/step-theater/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/step-theater/actions/workflows/ci.yml)
+
 Step Theater is an instant-play interactive mystery stage. Pick one of three flagship cases or forge an episode from a sentence, then question suspects, present evidence, solve inline mechanisms, and make a final accusation. Step 5 acts as a structured-state Narrative Director rather than a chat partner.
 
 ## Phase 2 feature overview
@@ -16,6 +18,16 @@ Step Theater is an instant-play interactive mystery stage. Pick one of three fla
 - **Stagehand Whisper** — deterministic, spoiler-free noir nudges derived only from public case state and the session ledger.
 - **Keyboard shortcuts** — board, history, Inspector, SFX, numbered choices, shortcut legend, and Escape-to-close.
 - **Multi-case benchmark** — run all three flagship cases and Episode Forge compilation in one offline or live pass.
+
+## Phase 3 highlights
+
+- **Production hardening** — puzzle rewards stay gated until solved, compact high-precision Step 5 prompts, and 60-second serverless route budgets.
+- **Cinematic stage craft** — four bespoke animated noir backdrops, theatrical turn/Forge loaders, and a stacked mobile Deduction Board.
+- **Statement challenge loop** — challenge any pinned statement, auto-address the suspect, and pick an ivory clue to reconcile the claim.
+- **Procedural ambient room tone** — theme-aware Web Audio noise and hum, silent until SFX is enabled and fully torn down on mute or unmount.
+- **Social-ready noir playbill** — zero-fetch 1200×630 OpenGraph and Twitter cards for X and Discord link previews.
+- **Judge quick guide** — a quiet three-step “How to play” walkthrough on the landing page.
+- **GitHub Actions CI** — Node 22 runs frozen install, typecheck, tests, production build, and the full offline three-case + Forge benchmark on every push and pull request.
 
 ## Quickstart
 
@@ -137,6 +149,7 @@ The **Whisper** button is always available. It illuminates after three turns wit
 | `STEPFUN_MODEL` | `step-5` | Model identifier |
 | `STEP_THEATER_SECRET` | ephemeral development secret | AES key derivation for forged case tokens; set a stable value in production |
 | `STEP_THEATER_ALLOW_MOCK` | `0` | Set to `1` for offline demo and CI runs |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public origin used for absolute OpenGraph/Twitter image URLs |
 
 ## Benchmark
 

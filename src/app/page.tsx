@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EngineBadge } from "../components/EngineBadge";
 import { EpisodeForgeBar } from "../components/EpisodeForgeBar";
+import { JudgeGuideModal } from "../components/JudgeGuideModal";
 import { PlaybillPoster } from "../components/PlaybillPoster";
 import type { PublicCaseSummary, PublicCaseView } from "../lib/schema";
 import { createStoredSession, findResumableSession, saveSession } from "../lib/storage";
@@ -17,6 +18,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   useEffect(() => {
     let active = true;
@@ -83,7 +86,18 @@ export default function HomePage() {
             <p className="font-serif text-2xl leading-none">Step Theater</p>
             <p className="mt-1 text-sm text-muted-chalk">Interactive mystery stage</p>
           </div>
-          <EngineBadge />
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={guideOpen}
+              className="border border-stage-line px-3 py-1.5 text-sm text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+            >
+              How to play
+            </button>
+            <EngineBadge />
+          </div>
         </div>
       </header>
 
@@ -158,6 +172,7 @@ export default function HomePage() {
           <EpisodeForgeBar onCreated={handleForged} />
         </div>
       </div>
+      <JudgeGuideModal open={guideOpen} onClose={closeGuide} />
     </main>
   );
 }

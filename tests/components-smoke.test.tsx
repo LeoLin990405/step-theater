@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import HomePage from "../src/app/page";
 import { EngineBadge } from "../src/components/EngineBadge";
 import { EpisodeForgeBar } from "../src/components/EpisodeForgeBar";
+import { JudgeGuideModal } from "../src/components/JudgeGuideModal";
 import { PlaybillPoster } from "../src/components/PlaybillPoster";
 import { getFlagshipCase } from "../src/cases";
 import type { TurnTelemetry } from "../src/lib/director-telemetry";
@@ -132,5 +133,27 @@ describe("Task 5 Marquee components", () => {
     expect(forge).toContain("Night Train");
     expect(forge).toContain("Museum Vault");
     expect(badge).toContain("Checking engine");
+  });
+});
+
+describe("Task 18 judge quick guide", () => {
+  it("renders the three-step loop and Inspector tip in an accessible dialog", () => {
+    const markup = renderToStaticMarkup(<JudgeGuideModal open onClose={() => undefined} />);
+
+    expect(markup).toContain('role="dialog"');
+    expect(markup).toContain("How to play");
+    expect(markup).toContain("Question &amp; pin evidence");
+    expect(markup).toContain("Catch lies &amp; solve mechanisms");
+    expect(markup).toContain("Open the red-string board");
+    expect(markup).toContain("Inspector");
+    expect(markup).toContain("Accuse");
+  });
+
+  it("renders nothing when closed and exposes a quiet landing-page entry", () => {
+    expect(renderToStaticMarkup(<JudgeGuideModal open={false} onClose={() => undefined} />)).toBe("");
+
+    const home = renderToStaticMarkup(<HomePage />);
+    expect(home).toContain("How to play");
+    expect(home).toContain('aria-haspopup="dialog"');
   });
 });

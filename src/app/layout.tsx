@@ -24,9 +24,39 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const socialTitle = "Step Theater — Every clue is a cue.";
+const socialDescription =
+  "Question the cast, present evidence, solve mechanisms, and make your accusation in a living noir mystery directed by Step 5.";
+
 export const metadata: Metadata = {
-  title: "Step Theater",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Step Theater",
+    template: "%s · Step Theater",
+  },
   description: "An interactive mystery stage directed in real time by Step 5.",
+  openGraph: {
+    title: socialTitle,
+    description: socialDescription,
+    url: "/",
+    siteName: "Step Theater",
+    type: "website",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Step Theater noir playbill preview",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: socialTitle,
+    description: socialDescription,
+    images: ["/twitter-image"],
+  },
 };
 
 export const viewport: Viewport = {

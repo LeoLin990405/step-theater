@@ -103,11 +103,11 @@
   - `JudgeGuideModal({ open, onClose })`
   - `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Write failing test in `tests/components-smoke.test.tsx` verifying `JudgeGuideModal` opens/closes cleanly and covers the 3-step loop + Inspector tip**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `opengraph-image.tsx`, `twitter-image.tsx`, `JudgeGuideModal.tsx`, wire into `page.tsx` & `layout.tsx`, create `.github/workflows/ci.yml`, and update `README.md`**
-- [ ] **Step 4: Run full Phase 3 verification gate**
+- [x] **Step 1: Write failing test in `tests/components-smoke.test.tsx` verifying `JudgeGuideModal` opens/closes cleanly and covers the 3-step loop + Inspector tip**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `opengraph-image.tsx`, `twitter-image.tsx`, `JudgeGuideModal.tsx`, wire into `page.tsx` & `layout.tsx`, create `.github/workflows/ci.yml`, and update `README.md`**
+- [x] **Step 4: Run full Phase 3 verification gate**
   - Run: `pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge`
   - Expected: All pass with 0 errors.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: add dynamic noir OpenGraph playbill, judge guide modal, and GitHub Actions CI"`
