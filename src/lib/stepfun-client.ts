@@ -28,6 +28,7 @@ export interface CallStep5StructuredOptions<T> {
   reasoningEffort?: ReasoningEffort;
   timeoutMs?: number;
   deadlineAt?: number;
+  now?: () => number;
   fetchImpl?: typeof fetch;
   config?: RuntimeConfig;
 }
@@ -143,6 +144,45 @@ function formatZodError(error: z.ZodError): string {
     .join("; ");
 }
 
+function addUsage(total: Step5Usage, delta: Step5Usage): Step5Usage {
+  return {
+    promptTokens: total.promptTokens + delta.promptTokens,
+    completionTokens: total.completionTokens + delta.completionTokens,
+    totalTokens: total.totalTokens + delta.totalTokens,
+    cachedTokens: total.cachedTokens + delta.cachedTokens,
+    reasoningTokens: total.reasoningTokens + delta.reasoningTokens,
+  };
+}
+
+function assertWithinDeadline(deadlineAt: number | undefined, now: () => number): void {
+  if (deadlineAt !== undefined && now() >= deadlineAt) {
+    throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
+      kind: "timeout",
+      code: "UPSTREAM_TIMEOUT",
+    });
+  }
+}
+
+function classifyTransportFailure(
+  error: unknown,
+  signal: AbortSignal,
+  elapsedMs: number,
+  attemptTimeoutMs: number,
+  fallbackMessage: string,
+): Step5UpstreamError {
+  const errorName = error instanceof Error ? error.name : "";
+  if (signal.aborted || errorName === "AbortError" || errorName === "TimeoutError") {
+    return new Step5UpstreamError(
+      `Step 5 request timed out after ${elapsedMs} ms (limit ${attemptTimeoutMs} ms)`,
+      { kind: "timeout", code: "UPSTREAM_TIMEOUT" },
+    );
+  }
+  return new Step5UpstreamError(fallbackMessage, {
+    kind: "network",
+    code: "UPSTREAM_NETWORK",
+  });
+}
+
 export async function callStep5Structured<T>(
   options: CallStep5StructuredOptions<T>,
 ): Promise<Step5StructuredResult<T>> {
@@ -156,7 +196,8 @@ export async function callStep5Structured<T>(
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const startedAt = performance.now();
+  const now = options.now ?? (() => performance.now());
+  const startedAt = now();
   let messages: ChatMessage[] = [...options.messages];
   let responseFormat: ResponseFormat = {
     type: "json_schema",
@@ -169,18 +210,23 @@ export async function callStep5Structured<T>(
   let formatFallbackUsed = false;
   let repairUsed = false;
   let repaired = false;
+  let cumulativeUsage: Step5Usage = {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    cachedTokens: 0,
+    reasoningTokens: 0,
+  };
   while (true) {
     const remainingDeadlineMs =
-      options.deadlineAt === undefined
-        ? Number.POSITIVE_INFINITY
-        : Math.ceil(options.deadlineAt - performance.now());
-    if (remainingDeadlineMs <= 0) {
+      options.deadlineAt === undefined ? Number.POSITIVE_INFINITY : options.deadlineAt - now();
+    const attemptTimeoutMs = Math.floor(Math.min(timeoutMs, remainingDeadlineMs));
+    if (!Number.isFinite(attemptTimeoutMs) || attemptTimeoutMs < 1) {
       throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
         kind: "timeout",
         code: "UPSTREAM_TIMEOUT",
       });
     }
-    const attemptTimeoutMs = Math.min(timeoutMs, remainingDeadlineMs);
     let response: Response;
     const signal = AbortSignal.timeout(attemptTimeoutMs);
     try {
@@ -200,33 +246,35 @@ export async function callStep5Structured<T>(
         signal,
       });
     } catch (error) {
-      const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
-      const errorName = error instanceof Error ? error.name : "";
-      if (signal.aborted || errorName === "AbortError" || errorName === "TimeoutError") {
-        throw new Step5UpstreamError(
-          `Step 5 request timed out after ${elapsedMs} ms (limit ${attemptTimeoutMs} ms)`,
-          { kind: "timeout", code: "UPSTREAM_TIMEOUT" },
-        );
-      }
-      throw new Step5UpstreamError(
+      const elapsedMs = Math.max(0, Math.round(now() - startedAt));
+      throw classifyTransportFailure(
+        error,
+        signal,
+        elapsedMs,
+        attemptTimeoutMs,
         `Step 5 network request failed after ${elapsedMs} ms`,
-        { kind: "network", code: "UPSTREAM_NETWORK" },
       );
     }
 
     let responseText: string;
     try {
       responseText = await response.text();
-    } catch {
-      throw new Step5UpstreamError("Step 5 returned an unreadable response", {
-        kind: "network",
-        code: "UPSTREAM_NETWORK",
-      });
+    } catch (error) {
+      const elapsedMs = Math.max(0, Math.round(now() - startedAt));
+      throw classifyTransportFailure(
+        error,
+        signal,
+        elapsedMs,
+        attemptTimeoutMs,
+        "Step 5 returned an unreadable response",
+      );
     }
+    assertWithinDeadline(options.deadlineAt, now);
     let payload: unknown;
     let envelopeParseError: unknown;
     try {
       payload = JSON.parse(responseText) as unknown;
+      cumulativeUsage = addUsage(cumulativeUsage, extractUsage(payload));
     } catch (error) {
       envelopeParseError = error;
     }
@@ -261,14 +309,18 @@ export async function callStep5Structured<T>(
       if (!validated.success) {
         throw validated.error;
       }
+      assertWithinDeadline(options.deadlineAt, now);
 
       return {
         data: validated.data,
         repaired,
-        usage: extractUsage(payload),
-        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        usage: cumulativeUsage,
+        latencyMs: Math.max(0, Math.round(now() - startedAt)),
       };
     } catch (error) {
+      if (error instanceof Step5UpstreamError) {
+        throw error;
+      }
       if (repairUsed) {
         if (error instanceof z.ZodError) {
           throw new Step5SchemaError(`Step 5 schema repair failed: ${formatZodError(error)}`);

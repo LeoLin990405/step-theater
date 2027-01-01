@@ -270,4 +270,111 @@ describe("Step 5 structured-output client", () => {
     expect((error as Error).message).not.toContain("test-key");
     expect(Step5UpstreamError).toBeDefined();
   });
+
+  it("accumulates token usage across schema-repair retries (#27)", async () => {
+    const invalid = { ...validBeat, dialogue: 123 };
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        completion(JSON.stringify(invalid), {
+          prompt_tokens: 20,
+          completion_tokens: 3,
+          total_tokens: 23,
+          prompt_tokens_details: { cached_tokens: 16 },
+          completion_tokens_details: { reasoning_tokens: 2 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        completion(JSON.stringify(validBeat), {
+          prompt_tokens: 20,
+          completion_tokens: 3,
+          total_tokens: 23,
+          prompt_tokens_details: { cached_tokens: 0 },
+          completion_tokens_details: { reasoning_tokens: 1 },
+        }),
+      );
+
+    const result = await callStep5Structured(options(fetchImpl));
+    expect(result.repaired).toBe(true);
+    expect(result.usage).toEqual({
+      promptTokens: 40,
+      completionTokens: 6,
+      totalTokens: 46,
+      cachedTokens: 16,
+      reasoningTokens: 3,
+    });
+  });
+
+  it("classifies body-read timeout as UPSTREAM_TIMEOUT rather than network (#04)", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const signal = init?.signal;
+      return {
+        ok: true,
+        status: 200,
+        text: () =>
+          new Promise<string>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => {
+              reject(new DOMException("Body read aborted", "AbortError"));
+            });
+          }),
+      } as unknown as Response;
+    });
+
+    const error = await callStep5Structured({
+      ...options(fetchImpl),
+      timeoutMs: 25,
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_TIMEOUT",
+      kind: "timeout",
+    });
+  });
+
+  it("floors fractional timeout budgets and rejects over-deadline responses (#03, #05)", async () => {
+    let clock = 1000.4;
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(completion(JSON.stringify(validBeat)));
+
+    // Sub-millisecond remaining budget throws typed UPSTREAM_TIMEOUT instead of RangeError
+    const exhausted = await callStep5Structured({
+      ...options(fetchImpl),
+      timeoutMs: 25_000,
+      deadlineAt: 1000.9,
+      now: () => clock,
+    }).catch((caught: unknown) => caught);
+    expect(exhausted).toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_TIMEOUT",
+      kind: "timeout",
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    // Fractional positive remaining budget works cleanly without RangeError
+    const ok = await callStep5Structured({
+      ...options(fetchImpl),
+      timeoutMs: 24_995.386,
+      deadlineAt: 26_000.777,
+      now: () => clock,
+    });
+    expect(ok.data.dialogue).toBe(validBeat.dialogue);
+
+    // Response finishing after deadlineAt is rejected instead of returning late success
+    clock = 0;
+    const slowClockFetch = vi.fn<typeof fetch>().mockImplementation(async () => {
+      clock = 61_000;
+      return completion(JSON.stringify(validBeat));
+    });
+    const late = await callStep5Structured({
+      ...options(slowClockFetch),
+      timeoutMs: 45_000,
+      deadlineAt: 57_000,
+      now: () => clock,
+    }).catch((caught: unknown) => caught);
+    expect(late).toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_TIMEOUT",
+      kind: "timeout",
+    });
+  });
 });

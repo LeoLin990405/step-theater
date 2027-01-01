@@ -154,6 +154,80 @@ describe("Task 27 bounded Forge timeout hedge", () => {
     await expect(forgeCaseWithTimeoutHedge(runnerOptions(callStep5))).rejects.toBe(secondTimeout);
     expect(callStep5).toHaveBeenCalledTimes(2);
   });
+
+  it("retries cleanly with real callStep5Structured when fractional ms remain and rejects sub-1ms remainders (#03, #04, #05)", async () => {
+    let clock = 0;
+    const forged = runMockForge("A poisoned espresso during a chess tiebreak in Prague.");
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async () => {
+        clock = 32_004.5;
+        throw new DOMException("First attempt timed out", "TimeoutError");
+      })
+      .mockImplementationOnce(async () => {
+        clock = 44_000.25;
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify(forged) } }],
+            usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+
+    const result = await forgeCaseWithTimeoutHedge({
+      schema: CaseBlueprintSchema,
+      jsonSchemaName: "case_blueprint",
+      jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
+      messages: buildForgeMessages(forged.premise),
+      temperature: 0.7,
+      config: {
+        apiKey: "test-key",
+        baseUrl: "https://api.stepfun.ai/v1",
+        model: "step-5",
+        secret: "forge-test-secret",
+        allowMock: false,
+        mode: "live",
+      },
+      fetchImpl,
+      now: () => clock,
+    });
+
+    expect(result.attempts).toBe(2);
+    expect(result.retriedAfterTimeout).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    // Sub-1ms remaining budget stops cleanly without RangeError
+    clock = 0;
+    const exhaustedFetch = vi.fn<typeof fetch>().mockImplementationOnce(async () => {
+      clock = 56_999.5;
+      throw new DOMException("First attempt timed out", "TimeoutError");
+    });
+    const exhausted = await forgeCaseWithTimeoutHedge({
+      schema: CaseBlueprintSchema,
+      jsonSchemaName: "case_blueprint",
+      jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
+      messages: buildForgeMessages(forged.premise),
+      temperature: 0.7,
+      config: {
+        apiKey: "test-key",
+        baseUrl: "https://api.stepfun.ai/v1",
+        model: "step-5",
+        secret: "forge-test-secret",
+        allowMock: false,
+        mode: "live",
+      },
+      fetchImpl: exhaustedFetch,
+      now: () => clock,
+    }).catch((caught: unknown) => caught);
+
+    expect(exhausted).toMatchObject({
+      name: "Step5UpstreamError",
+      code: "UPSTREAM_TIMEOUT",
+      kind: "timeout",
+    });
+    expect(exhaustedFetch).toHaveBeenCalledOnce();
+  });
 });
 
 describe("Episode Forge", () => {

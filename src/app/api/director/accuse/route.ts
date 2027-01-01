@@ -6,6 +6,7 @@ import {
   ACCUSATION_EPILOGUE_JSON_SCHEMA,
   AccusationEpilogueSchema,
 } from "../../../../lib/schema";
+import { ROUTE_TOTAL_BUDGET_MS } from "../../../../lib/forge-timing";
 import { callStep5Structured } from "../../../../lib/stepfun-client";
 import { buildAccusationMessages } from "../../../../lib/stepfun-prompts";
 import { gradeAccusation } from "../../../../lib/verdict";
@@ -14,6 +15,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  const deadlineAt = performance.now() + ROUTE_TOTAL_BUDGET_MS;
   try {
     const input = parseRequest(AccusationRequestSchema, await readJson(request));
     const blueprint = resolveCase(input);
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
         temperature: 0.4,
         reasoningEffort: config.reasoningEffort ?? "low",
         timeoutMs: 45_000,
+        deadlineAt,
         config,
       });
       narrativeExplanation = result.data.explanation;

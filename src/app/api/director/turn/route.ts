@@ -10,6 +10,7 @@ import {
   projectPublicCase,
   type StageBeat,
 } from "../../../../lib/schema";
+import { ROUTE_TOTAL_BUDGET_MS } from "../../../../lib/forge-timing";
 import { callStep5Structured, type Step5Usage } from "../../../../lib/stepfun-client";
 import { buildTurnMessages } from "../../../../lib/stepfun-prompts";
 
@@ -17,6 +18,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  const deadlineAt = performance.now() + ROUTE_TOTAL_BUDGET_MS;
   try {
     const input = parseRequest(DirectorTurnRequestSchema, await readJson(request));
     const blueprint = resolveCase(input);
@@ -66,6 +68,7 @@ export async function POST(request: Request) {
         temperature: 0.4,
         reasoningEffort: config.reasoningEffort ?? "low",
         timeoutMs: 45_000,
+        deadlineAt,
         config,
       });
       rawBeat = result.data;

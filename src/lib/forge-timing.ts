@@ -1,3 +1,4 @@
 export const FORGE_FIRST_ATTEMPT_TIMEOUT_MS = 32_000;
 export const FORGE_HEDGE_TIMEOUT_MS = 25_000;
 export const FORGE_TOTAL_BUDGET_MS = 57_000;
+export const ROUTE_TOTAL_BUDGET_MS = 57_000;

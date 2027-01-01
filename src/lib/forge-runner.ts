@@ -38,22 +38,37 @@ export async function forgeCaseWithTimeoutHedge<T>(
   } = options;
   const startedAt = now();
   const deadlineAt = startedAt + totalBudgetMs;
-  const firstTimeoutMs = Math.min(firstAttemptTimeoutMs, totalBudgetMs);
+  const firstTimeoutMs = Math.floor(Math.min(firstAttemptTimeoutMs, totalBudgetMs));
+  if (firstTimeoutMs < 1) {
+    throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
+      kind: "timeout",
+      code: "UPSTREAM_TIMEOUT",
+    });
+  }
 
-  const finish = (result: Step5StructuredResult<T>, attempts: 1 | 2, retriedAfterTimeout: boolean) => ({
-    data: result.data,
-    latencyMs: Math.max(0, Math.round(now() - startedAt)),
-    repaired: result.repaired,
-    usage: result.usage,
-    attempts,
-    retriedAfterTimeout,
-  });
+  const finish = (result: Step5StructuredResult<T>, attempts: 1 | 2, retriedAfterTimeout: boolean) => {
+    if (now() >= deadlineAt) {
+      throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
+        kind: "timeout",
+        code: "UPSTREAM_TIMEOUT",
+      });
+    }
+    return {
+      data: result.data,
+      latencyMs: Math.max(0, Math.round(now() - startedAt)),
+      repaired: result.repaired,
+      usage: result.usage,
+      attempts,
+      retriedAfterTimeout,
+    };
+  };
 
   try {
     const result = await callStep5({
       ...requestOptions,
       timeoutMs: firstTimeoutMs,
       deadlineAt,
+      now,
     });
     return finish(result, 1, false);
   } catch (error) {
@@ -61,15 +76,16 @@ export async function forgeCaseWithTimeoutHedge<T>(
       throw error;
     }
 
-    const remainingBudgetMs = totalBudgetMs - Math.max(0, now() - startedAt);
-    if (remainingBudgetMs <= 0) {
+    const remainingBudgetMs = Math.floor(totalBudgetMs - Math.max(0, now() - startedAt));
+    if (remainingBudgetMs < 1) {
       throw error;
     }
 
     const result = await callStep5({
       ...requestOptions,
-      timeoutMs: Math.min(hedgeTimeoutMs, remainingBudgetMs),
+      timeoutMs: Math.floor(Math.min(hedgeTimeoutMs, remainingBudgetMs)),
       deadlineAt,
+      now,
     });
     return finish(result, 2, true);
   }
