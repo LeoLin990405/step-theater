@@ -261,6 +261,7 @@ async function runSuiteA(mode: StressMode, config: RuntimeConfig): Promise<Stres
         directed.rawBeat,
         scripted.input.action,
         scripted.input.presentedClueId,
+        scripted.input.targetSuspectId,
       );
       ledger = guarded.nextLedger;
       turns.push({
@@ -347,6 +348,7 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
             directed.rawBeat,
             scripted.input.action,
             scripted.input.presentedClueId,
+            scripted.input.targetSuspectId,
           );
           ledger = guarded.nextLedger;
           turnsRun += 1;

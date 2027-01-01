@@ -24,6 +24,7 @@ export function applyContinuityGuard(
   rawBeat: StageBeat,
   playerAction: string,
   presentedClueId?: string,
+  targetSuspectId?: string,
 ): ContinuityGuardResult {
   const parsed = StageBeatSchema.safeParse(rawBeat);
   if (!parsed.success) {
@@ -67,9 +68,22 @@ export function applyContinuityGuard(
   const clueIds = new Set(blueprint.clues.map((clue) => clue.id));
   const suspectIds = new Set(blueprint.suspects.map((suspect) => suspect.id));
   const suspectById = new Map(blueprint.suspects.map((suspect) => [suspect.id, suspect]));
-  const unlockedClueIds = new Set(ledger.unlockedClueIds);
+  const unlockedBefore = new Set(ledger.unlockedClueIds);
+  const unlockedAfter = new Set(ledger.unlockedClueIds);
   const newlyUnlocked: string[] = [];
   let acceptedPresentedClueId: string | undefined;
+  const acceptedTargetSuspectId =
+    targetSuspectId && suspectIds.has(targetSuspectId) ? targetSuspectId : undefined;
+
+  if (presentedClueId) {
+    if (!clueIds.has(presentedClueId)) {
+      violations.push(`presentedClueId: unknown clue ${presentedClueId}`);
+    } else if (!unlockedBefore.has(presentedClueId)) {
+      violations.push(`presentedClueId: clue ${presentedClueId} is not unlocked`);
+    } else {
+      acceptedPresentedClueId = presentedClueId;
+    }
+  }
 
   for (const clueId of sanitizedBeat.unlockedClueIds) {
     if (!clueIds.has(clueId)) {
@@ -82,25 +96,16 @@ export function applyContinuityGuard(
       );
       continue;
     }
-    if (unlockedClueIds.has(clueId)) {
+    if (unlockedAfter.has(clueId)) {
       violations.push(`unlockedClueIds: clue ${clueId} is already unlocked`);
       continue;
     }
-    unlockedClueIds.add(clueId);
+    unlockedAfter.add(clueId);
     newlyUnlocked.push(clueId);
   }
 
-  if (presentedClueId) {
-    if (!clueIds.has(presentedClueId)) {
-      violations.push(`presentedClueId: unknown clue ${presentedClueId}`);
-    } else if (!unlockedClueIds.has(presentedClueId)) {
-      violations.push(`presentedClueId: clue ${presentedClueId} is not unlocked`);
-    } else {
-      acceptedPresentedClueId = presentedClueId;
-    }
-  }
   sanitizedBeat.unlockedClueIds = newlyUnlocked;
-  nextLedger.unlockedClueIds = [...unlockedClueIds];
+  nextLedger.unlockedClueIds = [...unlockedAfter];
 
   if (sanitizedBeat.speakerId !== "narrator" && !suspectIds.has(sanitizedBeat.speakerId)) {
     violations.push(`speakerId: unknown suspect ${sanitizedBeat.speakerId}`);
@@ -145,8 +150,14 @@ export function applyContinuityGuard(
     } else if (!suspectIds.has(matched.suspectId)) {
       violations.push("contradictionVerified: unknown suspect");
       sanitizedBeat.contradictionVerified = undefined;
-    } else if (!unlockedClueIds.has(matched.clueId)) {
+    } else if (!unlockedBefore.has(matched.clueId)) {
       violations.push("contradictionVerified: clue is not unlocked");
+      sanitizedBeat.contradictionVerified = undefined;
+    } else if (acceptedPresentedClueId !== matched.clueId) {
+      violations.push("contradictionVerified: matching clue was not presented in this action");
+      sanitizedBeat.contradictionVerified = undefined;
+    } else if (acceptedTargetSuspectId !== matched.suspectId) {
+      violations.push("contradictionVerified: matching suspect was not addressed in this action");
       sanitizedBeat.contradictionVerified = undefined;
     } else if (nextLedger.verifiedContradictionIds.includes(matched.id)) {
       violations.push("contradictionVerified: contradiction was already verified");
@@ -162,24 +173,38 @@ export function applyContinuityGuard(
     }
   }
 
-  const validDeltas: StageBeat["composureDeltas"] = [];
+  const aggregatedDeltas = new Map<string, { rawSum: number; count: number }>();
   for (const rawDelta of sanitizedBeat.composureDeltas) {
     if (!suspectIds.has(rawDelta.suspectId)) {
       violations.push(`composureDeltas: unknown suspect ${rawDelta.suspectId}`);
       continue;
     }
-    const delta = clamp(Math.round(rawDelta.delta), -35, 15);
-    if (rawDelta.delta < -35 || rawDelta.delta > 15) {
+    const existing = aggregatedDeltas.get(rawDelta.suspectId);
+    if (existing) {
+      existing.rawSum += rawDelta.delta;
+      existing.count += 1;
+    } else {
+      aggregatedDeltas.set(rawDelta.suspectId, { rawSum: rawDelta.delta, count: 1 });
+    }
+  }
+
+  const validDeltas: StageBeat["composureDeltas"] = [];
+  for (const [suspectId, entry] of aggregatedDeltas.entries()) {
+    if (entry.count > 1) {
+      violations.push(`composureDeltas: merged ${entry.count} deltas for suspect ${suspectId}`);
+    }
+    const delta = clamp(Math.round(entry.rawSum), -35, 15);
+    if (entry.rawSum < -35 || entry.rawSum > 15) {
       violations.push(
-        `composureDeltas: suspect ${rawDelta.suspectId} delta ${rawDelta.delta} clamped to ${delta}`,
+        `composureDeltas: suspect ${suspectId} delta ${entry.rawSum} clamped to ${delta}`,
       );
     }
     const current =
-      nextLedger.suspectComposure[rawDelta.suspectId] ??
-      suspectById.get(rawDelta.suspectId)?.initialComposure ??
+      nextLedger.suspectComposure[suspectId] ??
+      suspectById.get(suspectId)?.initialComposure ??
       0;
-    nextLedger.suspectComposure[rawDelta.suspectId] = clamp(current + delta, 0, 100);
-    validDeltas.push({ suspectId: rawDelta.suspectId, delta });
+    nextLedger.suspectComposure[suspectId] = clamp(current + delta, 0, 100);
+    validDeltas.push({ suspectId, delta });
   }
   sanitizedBeat.composureDeltas = validDeltas;
 
@@ -192,7 +217,7 @@ export function applyContinuityGuard(
     }
     if (
       choice.suggestedClueId &&
-      (!clueIds.has(choice.suggestedClueId) || !unlockedClueIds.has(choice.suggestedClueId))
+      (!clueIds.has(choice.suggestedClueId) || !unlockedAfter.has(choice.suggestedClueId))
     ) {
       violations.push(`choices: unavailable clue ${choice.suggestedClueId}`);
       continue;
@@ -206,11 +231,16 @@ export function applyContinuityGuard(
     if (validChoices.length === 3) break;
   }
 
+  let fallbackIndex = 1;
   for (const suspect of blueprint.suspects) {
     if (validChoices.length >= 2) break;
     if (validChoices.some((choice) => choice.targetSuspectId === suspect.id)) continue;
-    const id = `ask_${suspect.id}`;
-    if (choiceIds.has(id)) continue;
+    let id = `fallback_choice_${fallbackIndex}`;
+    while (choiceIds.has(id)) {
+      fallbackIndex += 1;
+      id = `fallback_choice_${fallbackIndex}`;
+    }
+    fallbackIndex += 1;
     choiceIds.add(id);
     validChoices.push({
       id,

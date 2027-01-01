@@ -90,7 +90,8 @@ export function VerdictPlaybill({ verdict, caseView, turnCount, onReplay, onHome
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="font-serif text-2xl">Contradiction breakdown</h3>
             <p className="font-mono text-xs text-dossier-ink/60">
-              {verdict.coveredContradictionIds.length} of {verdict.hiddenTruth.keyContradictions.length} pinned
+              {verdict.coveredContradictionIds.length} of{" "}
+              {verdict.coveredContradictionIds.length + verdict.missedContradictionIds.length} pinned
             </p>
           </div>
           <div className="mt-5 grid gap-6 sm:grid-cols-2">

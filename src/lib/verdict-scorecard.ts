@@ -11,13 +11,14 @@ export function formatVerdictScorecard(
   verdict: AccusationResult,
   turnCount: number,
 ): string {
+  const relevantTotal = verdict.coveredContradictionIds.length + verdict.missedContradictionIds.length;
   return [
     "Step Theater — Case Scorecard",
     `Case: ${caseView.title}`,
     `Result: ${OUTCOME_LABELS[verdict.outcome]}`,
     `Score: ${verdict.score}/100`,
     `Turns: ${turnCount}`,
-    `Contradictions pinned: ${verdict.coveredContradictionIds.length}/${verdict.hiddenTruth.keyContradictions.length}`,
+    `Contradictions pinned: ${verdict.coveredContradictionIds.length}/${relevantTotal}`,
   ].join("\n");
 }
 
@@ -56,6 +57,7 @@ export function renderVerdictPlaybillSvg(
   const titleStartY = 430;
   const titleSpacing = 62;
   const outcome = OUTCOME_LABELS[verdict.outcome];
+  const relevantTotal = verdict.coveredContradictionIds.length + verdict.missedContradictionIds.length;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1500" viewBox="0 0 1200 1500" role="img" aria-label="${escapeXml(`${caseView.title} verdict playbill`)}">
@@ -77,7 +79,7 @@ export function renderVerdictPlaybillSvg(
   <text x="600" y="770" text-anchor="middle" fill="#E5A93B" font-family="Georgia, 'Times New Roman', serif" font-size="128">${verdict.score}</text>
   <text x="600" y="820" text-anchor="middle" fill="#9BA3B0" font-family="'Courier New', monospace" font-size="24" letter-spacing="4">CASE SCORE</text>
   <text x="600" y="970" text-anchor="middle" fill="#E6E2D8" font-family="'Courier New', monospace" font-size="30">TURNS ${turnCount}</text>
-  <text x="600" y="1030" text-anchor="middle" fill="#E6E2D8" font-family="'Courier New', monospace" font-size="30">CONTRADICTIONS ${verdict.coveredContradictionIds.length}/${verdict.hiddenTruth.keyContradictions.length}</text>
+  <text x="600" y="1030" text-anchor="middle" fill="#E6E2D8" font-family="'Courier New', monospace" font-size="30">CONTRADICTIONS ${verdict.coveredContradictionIds.length}/${relevantTotal}</text>
   <path d="M420 1140H780" stroke="#C94038" stroke-width="6"/>
   <text x="600" y="1220" text-anchor="middle" fill="#9BA3B0" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-style="italic">The curtain falls. The ledger remains.</text>
   <text x="600" y="1350" text-anchor="middle" fill="#9BA3B0" font-family="'Courier New', monospace" font-size="20" letter-spacing="3">ARCHIVAL KEEPSAKE · NO SPOILERS</text>

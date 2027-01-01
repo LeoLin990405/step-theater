@@ -20,10 +20,10 @@ export function runMockTurn(
   const finalSuspect = blueprint.suspects[(suspectIndex + 2) % blueprint.suspects.length]!;
   const presentedClue = blueprint.clues.find((clue) => clue.id === input.presentedClueId);
   const contradiction =
-    presentedClue && ledger.unlockedClueIds.includes(presentedClue.id)
+    requestedSuspect && presentedClue && ledger.unlockedClueIds.includes(presentedClue.id)
       ? blueprint.hiddenTruth.keyContradictions.find(
           (item) =>
-            item.suspectId === suspect.id &&
+            item.suspectId === requestedSuspect.id &&
             item.clueId === presentedClue.id &&
             !ledger.verifiedContradictionIds.includes(item.id),
         )

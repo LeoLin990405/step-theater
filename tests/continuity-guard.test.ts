@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getFlagshipCase } from "../src/cases";
 import { applyContinuityGuard } from "../src/lib/continuity-guard";
-import { createInitialLedger, type StageBeat } from "../src/lib/schema";
+import { createInitialLedger, SessionLedgerSchema, type StageBeat } from "../src/lib/schema";
 
 function rawBeat(overrides: Partial<StageBeat> = {}): StageBeat {
   return {
@@ -204,6 +204,7 @@ describe("continuity guard", () => {
       rawBeat({ contradictionVerified: contradiction }),
       "Present the burnt relay slip",
       "clue_burnt_relay",
+      "suspect_voss",
     );
     expect(first.sanitizedBeat.contradictionVerified).toEqual(contradiction);
     expect(first.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
@@ -214,10 +215,118 @@ describe("continuity guard", () => {
       rawBeat({ contradictionVerified: contradiction }),
       "Present it again",
       "clue_burnt_relay",
+      "suspect_voss",
     );
     expect(duplicate.sanitizedBeat.contradictionVerified).toBeUndefined();
     expect(duplicate.nextLedger.verifiedContradictionIds).toEqual(["c1_voss_lift"]);
     expect(duplicate.violations.join(" ")).toContain("contradictionVerified");
+  });
+
+  it("rejects ungrounded contradictions without matching presented clue and addressed suspect (#10)", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_ungrounded");
+    const contradiction = {
+      contradictionId: "c1_voss_lift",
+      suspectId: "suspect_voss",
+      clueId: "clue_burnt_relay",
+      explanation: "The relay slip places Voss on Deck 4 at 02:11.",
+    };
+
+    const noActionTarget = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ contradictionVerified: contradiction }),
+      "Ask the room a general question",
+    );
+    expect(noActionTarget.sanitizedBeat.contradictionVerified).toBeUndefined();
+    expect(noActionTarget.nextLedger.verifiedContradictionIds).toEqual([]);
+
+    const wrongSuspect = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ contradictionVerified: contradiction }),
+      "Present relay to Lind",
+      "clue_burnt_relay",
+      "suspect_lind",
+    );
+    expect(wrongSuspect.sanitizedBeat.contradictionVerified).toBeUndefined();
+    expect(wrongSuspect.nextLedger.verifiedContradictionIds).toEqual([]);
+
+    const wrongClue = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ contradictionVerified: contradiction }),
+      "Present OTDR to Voss",
+      "clue_otdr_spike",
+      "suspect_voss",
+    );
+    expect(wrongClue.sanitizedBeat.contradictionVerified).toBeUndefined();
+    expect(wrongClue.nextLedger.verifiedContradictionIds).toEqual([]);
+  });
+
+  it("evaluates presentedClueId against pre-turn unlocked clues, not clues discovered this turn (#11)", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_same_turn_present");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ unlockedClueIds: ["clue_ballast_log"] }),
+      "Try presenting a clue before discovering it",
+      "clue_ballast_log",
+      "suspect_voss",
+    );
+
+    expect(result.nextLedger.unlockedClueIds).toContain("clue_ballast_log");
+    expect(result.nextLedger.history.at(-1)?.presentedClueId).toBeUndefined();
+    expect(result.violations).toContain("presentedClueId: clue clue_ballast_log is not unlocked");
+  });
+
+  it("aggregates multiple composure deltas for the same suspect within one turn before clamping (#12)", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_multi_delta");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        composureDeltas: [
+          { suspectId: "suspect_voss", delta: -35 },
+          { suspectId: "suspect_voss", delta: -35 },
+        ],
+      }),
+      "Press Voss twice in one beat",
+    );
+
+    expect(result.nextLedger.suspectComposure.suspect_voss).toBe(47);
+    expect(result.sanitizedBeat.composureDeltas).toEqual([{ suspectId: "suspect_voss", delta: -35 }]);
+    expect(result.violations).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("merged 2 deltas for suspect suspect_voss"),
+        expect.stringContaining("suspect_voss delta -70 clamped to -35"),
+      ]),
+    );
+  });
+
+  it("generates schema-valid short fallback choice IDs even for 120-char suspect IDs (#13)", () => {
+    const blueprint = structuredClone(getFlagshipCase("last-signal-deck-4"));
+    const longId = "S".repeat(120);
+    const oldId = blueprint.suspects[1]!.id;
+    blueprint.suspects[1]!.id = longId;
+    const ledger = createInitialLedger(blueprint, "session_long_suspect_id");
+    ledger.suspectComposure[longId] = blueprint.suspects[1]!.initialComposure;
+    delete ledger.suspectComposure[oldId];
+
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({ choices: [] }),
+      "Question the room",
+    );
+
+    expect(result.sanitizedBeat.choices.length).toBeGreaterThanOrEqual(2);
+    for (const choice of result.sanitizedBeat.choices) {
+      expect(choice.id.length).toBeLessThanOrEqual(120);
+    }
+    expect(SessionLedgerSchema.safeParse(result.nextLedger).success).toBe(true);
   });
 
   it("rejects a contradiction whose clue is locked or unrelated", () => {

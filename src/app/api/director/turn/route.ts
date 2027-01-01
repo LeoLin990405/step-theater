@@ -84,6 +84,7 @@ export async function POST(request: Request) {
       rawBeat,
       input.action,
       input.presentedClueId,
+      input.targetSuspectId,
     );
     if (input.caseToken) {
       guarded.nextLedger.caseToken = input.caseToken;

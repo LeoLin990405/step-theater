@@ -21,6 +21,7 @@ type BridgeRequest =
       rawBeat: StageBeat;
       playerAction: string;
       presentedClueId?: string;
+      targetSuspectId?: string;
     }
   | { op: "project"; blueprint: CaseBlueprint; unlockedClueIds?: string[] }
   | {
@@ -55,6 +56,7 @@ function handle(request: BridgeRequest): BridgeResponse {
           request.rawBeat,
           request.playerAction,
           request.presentedClueId,
+          request.targetSuspectId,
         ),
       };
     case "project":

@@ -376,6 +376,7 @@ async function runCaseBenchmark(
       rawBeat,
       scripted.input.action,
       scripted.input.presentedClueId,
+      scripted.input.targetSuspectId,
     );
     ledger = guarded.nextLedger;
     turnMetrics.push({

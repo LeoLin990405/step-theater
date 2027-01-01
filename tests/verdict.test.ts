@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { getFlagshipCase } from "../src/cases";
-import { createInitialLedger, type CaseBlueprint } from "../src/lib/schema";
+import { createInitialLedger, projectPublicCase, type CaseBlueprint } from "../src/lib/schema";
 import { gradeAccusation } from "../src/lib/verdict";
+import { formatVerdictScorecard, renderVerdictPlaybillSvg } from "../src/lib/verdict-scorecard";
 
 function blueprintWithWitnessContradiction(): CaseBlueprint {
   const blueprint = structuredClone(getFlagshipCase("last-signal-deck-4"));
@@ -36,6 +37,10 @@ describe("verdict scoring CEGIS regressions", () => {
     expect(verdict.outcome).toBe("solved");
     expect(verdict.coveredContradictionIds).toEqual(["c1_voss_lift"]);
     expect(verdict.missedContradictionIds).toEqual([]);
+
+    const publicView = projectPublicCase(blueprint, ledger.unlockedClueIds);
+    expect(formatVerdictScorecard(publicView, verdict, 4)).toContain("Contradictions pinned: 1/1");
+    expect(renderVerdictPlaybillSvg(publicView, verdict, 4)).toContain("CONTRADICTIONS 1/1");
   });
 
   it("awards zero to a wrong culprit with no supporting evidence", () => {
