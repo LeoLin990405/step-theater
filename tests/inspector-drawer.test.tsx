@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DirectorInspectorDrawer } from "../src/components/DirectorInspectorDrawer";
 import { getFlagshipCase } from "../src/cases";
 import { runMockAccusation } from "../src/lib/mock-director";
+import { FORMAL_PROOF_SUMMARY } from "../src/lib/formal-proofs";
 import {
   createInitialLedger,
   projectPublicCase,
@@ -136,6 +137,49 @@ describe("Task 13 Director Inspector", () => {
     expect(markup).toContain('data-director-cut="true"');
     expect(markup).toContain(verdict.hiddenTruth.culpritId);
     expect(markup).toContain(verdict.hiddenTruth.methodSummary);
+  });
+
+  it("shows all six formal proof engines and honest boundaries without leaking pre-verdict truth", () => {
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={telemetry}
+        currentBeat={caseView.openingScene}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Formal Proofs");
+    expect(markup).toContain('data-formal-proofs="true"');
+    expect(markup).toContain("6-engine verified");
+    expect(markup).toContain("3/3 [WITN]");
+    for (const engine of FORMAL_PROOF_SUMMARY.engines) {
+      expect(markup).toContain(engine.name);
+      expect(markup).toContain(engine.verdict);
+    }
+    expect(markup).toContain("Assumptions");
+    expect(markup).toContain("Unverified boundaries");
+    expect(markup).toContain("LLM narrative quality");
+    expect(markup).not.toContain("hiddenTruth");
+    expect(markup).not.toContain(blueprint.hiddenTruth.realMotive);
+  });
+
+  it("keeps Formal Proofs available alongside the post-verdict Director's Cut", () => {
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={telemetry}
+        currentBeat={caseView.openingScene}
+        verdict={verdict}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Formal Proofs");
+    expect(markup).toContain("Director&#x27;s Cut");
+    expect(markup).toContain('data-formal-proofs="true"');
+    expect(markup).toContain('data-director-cut="true"');
   });
 
   it("labels mock telemetry as Offline Demo", () => {

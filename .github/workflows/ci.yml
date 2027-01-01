@@ -33,6 +33,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Assert formal verification report consistency
+        run: pnpm test -- tests/formal-proofs.test.ts
+
       - name: Build
         run: pnpm build
 

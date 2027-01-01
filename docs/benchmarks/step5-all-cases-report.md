@@ -1,6 +1,6 @@
 # Step 5 · multi-case continuity benchmark
 
-> Mock dry-run · step-5 · 2026-12-31T19:40:18.032Z
+> Mock dry-run · step-5 · 2027-01-01T16:14:28.300Z
 
 ## Summary
 

@@ -4,6 +4,7 @@
 > Built with **Step Code** · Powered by **Step 5**
 
 [![CI](https://github.com/LeoLin990405/step-theater/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/step-theater/actions/workflows/ci.yml)
+[![Formal Verification: 6 Engines](https://img.shields.io/badge/formal%20verification-6%20engines-%23E5A93B)](docs/FORMAL_VERIFICATION.md)
 
 Step Theater is an instant-play interactive mystery stage. Pick one of three flagship cases or forge an episode from a sentence, then question suspects, present evidence, solve inline mechanisms, and make a final accusation. Step 5 acts as a structured-state Narrative Director rather than a chat partner.
 
@@ -28,6 +29,14 @@ Step Theater is an instant-play interactive mystery stage. Pick one of three fla
 - **Social-ready noir playbill** — zero-fetch 1200×630 OpenGraph and Twitter cards for X and Discord link previews.
 - **Judge quick guide** — a quiet three-step “How to play” walkthrough on the landing page.
 - **GitHub Actions CI** — Node 22 runs frozen install, typecheck, tests, production build, and the full offline three-case + Forge benchmark on every push and pull request.
+
+## Phase 4 highlights
+
+- **Six-engine formal verification** — Z3, SymPy, Lean 4 (`0 sorry`), exhaustive TLA+ TLC, Quint, and live-code Hypothesis provide evidence for the deterministic safety core.
+- **CEGIS-hardened verdicts** — culprit-only contradiction coverage, zero-score cold cases with no evidence, and deduplicated supporting clues.
+- **Formal Proofs Inspector tab** — judges can inspect all six verdict tiers, `3/3 [WITN]` witnesses, CEGIS counterexamples, assumptions, and unverified boundaries without exposing pre-verdict truth.
+- **Ensemble parlor interjections** — another suspect can cut in after contradictions or sharp composure drops, with schema and Continuity Guard validation.
+- **Suspect dossiers & act tracker** — open a rich public dossier from any suspect card and follow an understated Act I / Act II / Climax progression.
 
 ## Quickstart
 
@@ -180,7 +189,19 @@ The checked-in all-case Mock dry-run reports 45 turns, 100% first-pass validity,
 pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
 ```
 
-The offline suite covers secret projection, Inspector leakage, token compression/tampering, strict nullable schemas, continuity violations, API edge cases, Forge integrity, deduction persistence, UV puzzle isolation, replay reset, hint determinism, and benchmark metrics.
+The offline suite covers secret projection, Inspector leakage, token compression/tampering, strict nullable schemas, continuity violations, API edge cases, Forge integrity, deduction persistence, UV puzzle isolation, replay reset, hint determinism, formal-report synchronization, and benchmark metrics.
+
+## Formal verification
+
+The deterministic safety core is checked by six engines: **Z3 SMT** (`PROVED_UNSAT`), **SymPy** (`SYMBOLIC_PROVED`), **Lean 4** (`PROVED_LEAN · 0 sorry`), **TLA+ TLC** (`MODEL_CHECKED_EXHAUSTIVE`, 2,672 distinct states), **Quint** (`FUZZED_ZERO_VIOLATIONS`), and **live Hypothesis** (`FUZZED_ZERO_VIOLATIONS`). The report also records **3/3 expected-failure witnesses** and the exact CEGIS counterexamples fixed in `src/lib/verdict.ts`.
+
+```bash
+python3 ~/.agents/skills/verification-first/scripts/vf.py run .
+pnpm typecheck && pnpm test && pnpm build && \
+  pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
+```
+
+See [`docs/FORMAL_VERIFICATION.md`](docs/FORMAL_VERIFICATION.md) for the proof scope, reproduction commands, assumptions, and unverified boundaries. In the app, press `I` and choose **Formal Proofs**.
 
 ## Deploy to Vercel
 

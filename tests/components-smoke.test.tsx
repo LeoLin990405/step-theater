@@ -146,6 +146,7 @@ describe("Task 18 judge quick guide", () => {
     expect(markup).toContain("Catch lies &amp; solve mechanisms");
     expect(markup).toContain("Open the red-string board");
     expect(markup).toContain("Inspector");
+    expect(markup).toContain("Formal Proofs");
     expect(markup).toContain("Accuse");
   });
 
@@ -155,5 +156,7 @@ describe("Task 18 judge quick guide", () => {
     const home = renderToStaticMarkup(<HomePage />);
     expect(home).toContain("How to play");
     expect(home).toContain('aria-haspopup="dialog"');
+    expect(home).toContain("6-engine verified");
+    expect(home).toContain('data-formal-verified-pill="true"');
   });
 });

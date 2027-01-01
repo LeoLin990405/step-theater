@@ -7,6 +7,7 @@ import { EpisodeForgeBar } from "../components/EpisodeForgeBar";
 import { JudgeGuideModal } from "../components/JudgeGuideModal";
 import { PlaybillPoster } from "../components/PlaybillPoster";
 import type { PublicCaseSummary, PublicCaseView } from "../lib/schema";
+import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
 import { createStoredSession, findResumableSession, saveSession } from "../lib/storage";
 
 type CasesResponse = { cases: PublicCaseSummary[] };
@@ -97,6 +98,15 @@ export default function HomePage() {
               How to play
             </button>
             <EngineBadge />
+            {FORMAL_PROOF_SUMMARY.report.overallPass && (
+              <span
+                data-formal-verified-pill="true"
+                title="Six formal verification engines pass in the checked-in machine report"
+                className="border border-amber-spot/50 bg-amber-spot/5 px-3 py-1.5 font-mono text-[11px] text-amber-spot"
+              >
+                6-engine verified
+              </span>
+            )}
           </div>
         </div>
       </header>

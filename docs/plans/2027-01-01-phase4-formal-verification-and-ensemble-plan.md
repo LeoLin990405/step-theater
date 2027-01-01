@@ -97,11 +97,11 @@
 - Modify: `.github/workflows/ci.yml` & `README.md` (add `verify/verification_report.json` freshness/consistency assertion test in Vitest + add Formal Verification badge and section in `README.md`)
 - Test: `tests/inspector-drawer.test.tsx`, `tests/formal-proofs.test.ts`
 
-- [ ] **Step 1: Write failing tests in `tests/formal-proofs.test.ts` (verifies `verify/verification_report.json` exists, has exit/overall pass status, zero failures, and matches `FORMAL_PROOF_SUMMARY` surfaced to the UI) and `tests/inspector-drawer.test.tsx` (Formal Proofs tab renders verdicts & unverified boundaries while STILL never leaking `hiddenTruth` pre-verdict!)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `src/lib/formal-proofs.ts`, add Formal Proofs tab to `DirectorInspectorDrawer.tsx`, update `page.tsx`, `JudgeGuideModal.tsx`, `docs/FORMAL_VERIFICATION.md`, and `README.md`**
-- [ ] **Step 4: Re-run full unified verification gate**
+- [x] **Step 1: Write failing tests in `tests/formal-proofs.test.ts` (verifies `verify/verification_report.json` exists, has exit/overall pass status, zero failures, and matches `FORMAL_PROOF_SUMMARY` surfaced to the UI) and `tests/inspector-drawer.test.tsx` (Formal Proofs tab renders verdicts & unverified boundaries while STILL never leaking `hiddenTruth` pre-verdict!)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `src/lib/formal-proofs.ts`, add Formal Proofs tab to `DirectorInspectorDrawer.tsx`, update `page.tsx`, `JudgeGuideModal.tsx`, `docs/FORMAL_VERIFICATION.md`, and `README.md`**
+- [x] **Step 4: Re-run full unified verification gate**
   - Run: `python3 ~/.agents/skills/verification-first/scripts/vf.py run . && pnpm typecheck && pnpm test && pnpm build && pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge`
   - Expected: All 6 formal engines PASS (exit code 0) + all TypeScript/Vitest/Next build/benchmark checks PASS!
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   - `git add -A && git commit -m "feat: surface 6-engine formal verification proofs in Director Inspector and docs"`

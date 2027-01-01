@@ -111,7 +111,8 @@ export function JudgeGuideModal({ open, onClose }: { open: boolean; onClose: () 
           <p>
             <strong className="text-amber-spot">Inspector tip:</strong> press <kbd className="border border-stage-line px-1.5 py-0.5 font-mono text-xs">B</kbd>{" "}
             for the red-string board and <kbd className="border border-stage-line px-1.5 py-0.5 font-mono text-xs">I</kbd>{" "}
-            for the Step 5 Director Inspector, then choose <strong>Accuse</strong> when the evidence aligns.
+            for the Step 5 Director Inspector and its <strong>Formal Proofs</strong> tab, then choose{" "}
+            <strong>Accuse</strong> when the evidence aligns.
           </p>
         </aside>
 

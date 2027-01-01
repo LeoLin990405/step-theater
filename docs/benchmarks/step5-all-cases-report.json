@@ -1,6 +1,6 @@
 {
   "metrics": {
-    "generatedAt": "2026-12-31T19:40:18.032Z",
+    "generatedAt": "2027-01-01T16:14:28.300Z",
     "mode": "mock",
     "model": "step-5",
     "totalTurns": 45,
@@ -494,7 +494,7 @@
       "caseId": "last-signal-deck-4",
       "title": "The Last Signal on Deck 4",
       "metrics": {
-        "generatedAt": "2026-12-31T19:40:18.030Z",
+        "generatedAt": "2027-01-01T16:14:28.297Z",
         "mode": "mock",
         "model": "step-5",
         "totalTurns": 15,
@@ -680,7 +680,7 @@
       "caseId": "velvet-auction",
       "title": "The Velvet Auction",
       "metrics": {
-        "generatedAt": "2026-12-31T19:40:18.032Z",
+        "generatedAt": "2027-01-01T16:14:28.299Z",
         "mode": "mock",
         "model": "step-5",
         "totalTurns": 15,
@@ -866,7 +866,7 @@
       "caseId": "midnight-sleeper",
       "title": "Midnight on the Orient Sleeper",
       "metrics": {
-        "generatedAt": "2026-12-31T19:40:18.032Z",
+        "generatedAt": "2027-01-01T16:14:28.300Z",
         "mode": "mock",
         "model": "step-5",
         "totalTurns": 15,

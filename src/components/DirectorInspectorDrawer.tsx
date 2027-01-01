@@ -7,6 +7,7 @@ import {
   type TurnTelemetry,
 } from "../lib/director-telemetry";
 import { StageBeatSchema, type SessionLedger, type StageBeat } from "../lib/schema";
+import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
 
 interface DirectorInspectorDrawerProps {
   open: boolean;
@@ -17,7 +18,7 @@ interface DirectorInspectorDrawerProps {
   runtime?: { engine: "mock" | "step5"; model: string };
 }
 
-type InspectorTab = "beat" | "truth";
+type InspectorTab = "beat" | "proofs" | "truth";
 
 export function DirectorInspectorDrawer({
   open,
@@ -33,7 +34,7 @@ export function DirectorInspectorDrawer({
   const summary = summarizeTelemetry(telemetry);
   const engine = summary.engine ?? runtime?.engine;
   const model = summary.model ?? runtime?.model;
-  const activeTab: InspectorTab = verdict && requestedTab === "truth" ? "truth" : "beat";
+  const activeTab: InspectorTab = requestedTab === "truth" && !verdict ? "beat" : requestedTab;
   const sanitizedBeat = StageBeatSchema.parse(currentBeat);
 
   useEffect(() => {
@@ -147,6 +148,19 @@ export function DirectorInspectorDrawer({
               >
                 Sanitized StageBeat
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "proofs"}
+                onClick={() => setRequestedTab("proofs")}
+                className={`border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                  activeTab === "proofs"
+                    ? "border-amber-spot text-amber-spot"
+                    : "border-stage-line text-muted-chalk hover:text-stage-chalk"
+                }`}
+              >
+                Formal Proofs
+              </button>
               {verdict && (
                 <button
                   type="button"
@@ -177,6 +191,8 @@ export function DirectorInspectorDrawer({
               </pre>
             </div>
 
+            <FormalProofsPanel hidden={activeTab !== "proofs"} />
+
             {verdict && (
               <div
                 role="tabpanel"
@@ -193,6 +209,110 @@ export function DirectorInspectorDrawer({
           </section>
         </div>
       </section>
+    </div>
+  );
+}
+
+function FormalProofsPanel({ hidden }: { hidden: boolean }) {
+  const proof = FORMAL_PROOF_SUMMARY;
+
+  return (
+    <div
+      role="tabpanel"
+      hidden={hidden}
+      data-formal-proofs="true"
+      className="border-t border-stage-line p-4 sm:p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[11px] text-amber-spot">Verification-first evidence</p>
+          <h3 className="mt-1 font-serif text-2xl text-stage-chalk">Six engines, one safety core</h3>
+        </div>
+        <span className="border border-amber-spot/60 bg-amber-spot/10 px-3 py-1 font-mono text-[11px] text-amber-spot">
+          6-engine verified
+        </span>
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-muted-chalk">
+        Machine report: {proof.report.verdict.toUpperCase()} · {proof.report.totalChecks} checks ·{" "}
+        {proof.report.failedChecks} failures · generated {proof.report.timestamp.slice(0, 10)}
+      </p>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {proof.engines.map((engine) => (
+          <article key={engine.id} className="border border-stage-line bg-stage-ink/40 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="font-sans text-sm font-semibold text-stage-chalk">{engine.name}</h4>
+              <span
+                className={`font-mono text-[10px] ${
+                  engine.status === "pass" ? "text-amber-spot" : "text-crimson-seal"
+                }`}
+              >
+                {engine.status === "pass" ? "PASS" : "FAIL"}
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-[11px] leading-relaxed text-amber-spot">
+              {engine.verdict}
+              {engine.qualifier ? ` · ${engine.qualifier}` : ""}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-chalk">{engine.evidence}</p>
+          </article>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-stage-line bg-stage-ink/40 p-4">
+        <div>
+          <p className="text-sm font-semibold text-stage-chalk">Mutation & reachability witnesses</p>
+          <p className="mt-1 text-sm text-muted-chalk">
+            Expected-failure checks prove the models can catch the original bugs and reach hardened states.
+          </p>
+        </div>
+        <span className="border border-crimson-seal/60 px-3 py-1 font-mono text-xs text-crimson-seal">
+          {proof.witnesses.label}
+        </span>
+      </div>
+
+      <section className="mt-6" aria-labelledby="formal-cegis-heading">
+        <h4 id="formal-cegis-heading" className="text-sm font-semibold text-stage-chalk">
+          CEGIS counterexamples caught &amp; fixed
+        </h4>
+        <div className="mt-3 space-y-3">
+          {proof.cegisCounterexamples.map((item) => (
+            <article key={item.id} className="border-l-2 border-crimson-seal bg-crimson-seal/5 p-3">
+              <p className="text-sm font-semibold text-stage-chalk">{item.title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-chalk">{item.counterexample}</p>
+              <p className="mt-2 text-sm leading-relaxed text-stage-chalk/85">
+                <span className="text-amber-spot">Fix:</span> {item.fix}
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+        <section aria-labelledby="formal-assumptions-heading">
+          <h4 id="formal-assumptions-heading" className="text-sm font-semibold text-stage-chalk">
+            Assumptions
+          </h4>
+          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-chalk">
+            {proof.assumptions.map((assumption) => (
+              <li key={assumption}>{assumption}</li>
+            ))}
+          </ul>
+        </section>
+        <section aria-labelledby="formal-boundaries-heading">
+          <h4 id="formal-boundaries-heading" className="text-sm font-semibold text-stage-chalk">
+            Unverified boundaries
+          </h4>
+          <div className="mt-3 space-y-3">
+            {proof.unverifiedBoundaries.map((boundary) => (
+              <article key={boundary.title} className="border-l border-stage-line pl-3">
+                <p className="text-sm font-semibold text-stage-chalk/90">{boundary.title}</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted-chalk">{boundary.detail}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
