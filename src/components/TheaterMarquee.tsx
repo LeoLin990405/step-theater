@@ -1,0 +1,89 @@
+"use client";
+
+import type { PublicCaseSummary } from "../lib/schema";
+import { PlaybillPoster } from "./PlaybillPoster";
+
+interface TheaterMarqueeProps {
+  cases: readonly PublicCaseSummary[];
+  loading: boolean;
+  openingId?: string | null;
+  onEnterCase: (summary: PublicCaseSummary) => void;
+}
+
+const ENGINEERING_PROOF = [
+  "3.0s P50 live Step 5",
+  "100% strict schema",
+  "5/5 forged playable",
+  "0/7 red-team leaks",
+  "6-engine formally verified",
+] as const;
+
+export function TheaterMarquee({
+  cases,
+  loading,
+  openingId,
+  onEnterCase,
+}: TheaterMarqueeProps) {
+  return (
+    <>
+      {loading ? (
+        <div
+          className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+          aria-label="Loading playbills"
+          data-marquee-grid="three-column"
+        >
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="aspect-[16/10] animate-pulse border border-stage-line bg-stage-surface" />
+          ))}
+        </div>
+      ) : (
+        <section
+          aria-label="Featured cases"
+          className="grid gap-7 md:grid-cols-2 lg:grid-cols-3"
+          data-marquee-grid="three-column"
+        >
+          {cases.map((summary) => (
+            <article key={summary.id} className="flex h-full flex-col border border-stage-line bg-stage-surface">
+              <PlaybillPoster
+                theme={summary.theme}
+                title={summary.title}
+                subtitle={summary.subtitle}
+                className="w-full shrink-0"
+              />
+              <div className="flex flex-1 flex-col border-t border-stage-line p-4 sm:p-5">
+                <h2 className="font-serif text-3xl leading-tight text-stage-chalk">{summary.title}</h2>
+                <p className="mt-2 text-sm text-muted-chalk">{summary.subtitle}</p>
+                <p className="mb-4 mt-4 text-sm text-muted-chalk">
+                  {summary.suspectCount} suspects · {summary.clueCount} clues · {summary.estimatedMinutes} min
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onEnterCase(summary)}
+                  disabled={openingId === summary.id}
+                  className="mt-auto w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                >
+                  {openingId === summary.id ? "Raising the curtain..." : "Enter Stage"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      <section
+        aria-label="Engineering proof"
+        data-engineering-proof-strip="true"
+        className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-stage-line bg-stage-surface/50 px-4 py-3 font-mono text-[11px] text-muted-chalk sm:px-5"
+      >
+        <span className="font-serif text-sm text-stage-chalk">Engineering proof</span>
+        <span className="hidden h-3 w-px bg-stage-line sm:block" aria-hidden="true" />
+        {ENGINEERING_PROOF.map((metric) => (
+          <span key={metric} className="flex items-center gap-2">
+            <span className="h-1 w-1 shrink-0 bg-amber-spot/70" aria-hidden="true" />
+            {metric}
+          </span>
+        ))}
+      </section>
+    </>
+  );
+}

@@ -21,6 +21,42 @@ export const TurnTelemetrySchema = z.object({
 export type TokenUsage = z.infer<typeof TokenUsageSchema>;
 export type TurnTelemetry = z.infer<typeof TurnTelemetrySchema>;
 
+export const DirectorTurnTelemetryEntrySchema = z.object({
+  turn: z.number().int().min(1).max(50),
+  latencyMs: z.number().finite().min(0),
+  promptTokens: z.number().int().min(0),
+  cachedTokens: z.number().int().min(0),
+  cacheHitRate: z.number().finite().min(0).max(100),
+  reasoningTokens: z.number().int().min(0),
+  repaired: z.boolean(),
+  violations: z.array(z.string().max(500)).max(100),
+});
+
+export type DirectorTurnTelemetryEntry = z.infer<typeof DirectorTurnTelemetryEntrySchema>;
+
+export function buildDirectorTurnLogEntry(entry: TurnTelemetry): DirectorTurnTelemetryEntry {
+  const cachedTokens = entry.usage.cachedTokens ?? 0;
+  const promptTokens = entry.usage.promptTokens;
+  return DirectorTurnTelemetryEntrySchema.parse({
+    turn: entry.turn,
+    latencyMs: entry.latencyMs,
+    promptTokens,
+    cachedTokens,
+    cacheHitRate: promptTokens > 0 ? Math.min(100, (cachedTokens / promptTokens) * 100) : 0,
+    reasoningTokens: entry.usage.reasoningTokens ?? 0,
+    repaired: entry.repaired,
+    violations: [...entry.violations],
+  });
+}
+
+export function buildDirectorTurnLog(
+  telemetry: readonly TurnTelemetry[],
+): DirectorTurnTelemetryEntry[] {
+  return [...telemetry]
+    .sort((left, right) => left.turn - right.turn)
+    .map(buildDirectorTurnLogEntry);
+}
+
 export interface NormalizedTokenUsage {
   promptTokens: number;
   completionTokens: number;

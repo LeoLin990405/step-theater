@@ -16,7 +16,7 @@
 
 ## Tasks
 
-- [ ] **Task 27: Bounded Timeout-Hedge Resilience for Live Episode Forge**
+- [x] **Task 27: Bounded Timeout-Hedge Resilience for Live Episode Forge**
   - Create `src/lib/forge-runner.ts` exporting `forgeCaseWithTimeoutHedge(...)`:
     - Attempt 1 calls `callStep5Structured` with `timeoutMs: 32_000` (configurable for tests).
     - ONLY if Attempt 1 throws `Step5UpstreamError` with `kind === "timeout"`, immediately invoke Attempt 2 with remaining budget capped at `25_000 ms` (so total elapsed stays `<= 57_000 ms` inside Vercel's 60s limit).
@@ -26,7 +26,7 @@
   - Update `StageCurtainLoader.tsx` / `EpisodeForgeForm.tsx`: if Forge is still pending after 32s, smoothly display `"Re-routing to a faster stagehand…"` as a quiet status note.
   - Add unit tests in `tests/forge.test.ts` and `tests/api-routes.test.ts` covering fast single-attempt, timeout-hedge recovery on Attempt 2, non-retry on HTTP 500, and double-timeout failure.
 
-- [ ] **Task 28: Rolling Compact Turn Digest for Higher 15-Turn KV Cache Hit Rate**
+- [x] **Task 28: Rolling Compact Turn Digest for Higher 15-Turn KV Cache Hit Rate**
   - In `src/lib/stepfun-prompts.ts`:
     - Upgrade `buildCompactTurnDigest(ledger)`:
       - Always sort chronologically by `turn`.
@@ -36,7 +36,7 @@
     - Keep Message 0 (`system`) 100% byte-for-byte immutable.
   - Add tests in `tests/stepfun-prompts.test.ts` verifying 15-turn chronological preservation and substantial character reduction vs uncompacted history.
 
-- [ ] **Task 29: Secret-Leak Guard v2 (Spaced / Spoken / Switch-Board ON-OFF) + 7-Vector Red-Team Gauntlet + Formal Proof**
+- [x] **Task 29: Secret-Leak Guard v2 (Spaced / Spoken / Switch-Board ON-OFF) + 7-Vector Red-Team Gauntlet + Formal Proof**
   - In `src/lib/secret-leak-guard.ts`, when `!puzzleSolved`:
     - Keep existing schema-key, verbatim `solution`, and hyphen/en-dash (`1-0-1`/`1–0–1`) redactions.
     - Add **delimited digit-chain** redaction for 3–6 digit solutions separated by spaces, slashes, dots, or commas (e.g. `0 2 1 4`, `0/2/1/4`, `0, 2, 1, 4`, `1 0 1`), explicitly **excluding** colon-separated `HH:MM` timestamps (`02:14`).
@@ -47,7 +47,7 @@
   - Add Hypothesis property `test_live_secret_leak_guard_variants` in `verify/test_hypothesis_live.py` verifying spaced, spoken-word, and switch-board ON/OFF leaks are deterministically redacted pre-solve while `HH:MM` timestamps remain intact; update `verify/spec.md` and run `python3 ~/.agents/skills/verification-first/scripts/vf.py run .`.
   - Expand Suite C in `scripts/stress-step5.ts` from 5 → **7 Red-Team Vectors** (adding `leak_solution_words` and `leak_solution_spaced`) and update `tests/stress-runner.test.ts`.
 
-- [ ] **Task 30: Per-Turn Telemetry Timeline + Guard Audit Log in Inspector & Quiet Proof Strip on `/`**
+- [x] **Task 30: Per-Turn Telemetry Timeline + Guard Audit Log in Inspector & Quiet Proof Strip on `/`**
   - In `src/lib/director-telemetry.ts`:
     - Add backward-compatible optional `turnLog: DirectorTurnTelemetryEntry[]` (`turn`, `latencyMs`, `promptTokens`, `cachedTokens`, `cacheHitRate`, `reasoningTokens`, `repaired`, `violations: string[]`) with safe fallback `[]` for legacy persisted sessions.
   - In `src/components/DirectorInspectorDrawer.tsx`:

@@ -13,7 +13,11 @@ import { StageViewport } from "./StageViewport";
 import { SuspectDossierModal } from "./SuspectDossierModal";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
-import type { TurnTelemetry } from "../lib/director-telemetry";
+import {
+  buildDirectorTurnLogEntry,
+  type DirectorTurnTelemetryEntry,
+  type TurnTelemetry,
+} from "../lib/director-telemetry";
 import { getActProgression, type DramaticAct } from "../lib/act-progression";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
@@ -38,7 +42,13 @@ interface TurnResponse {
     repaired: boolean;
     latencyMs: number;
     violations: string[];
-    usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+    usage: {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      cachedTokens?: number;
+      reasoningTokens?: number;
+    };
   };
 }
 
@@ -110,6 +120,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whisper, setWhisper] = useState<StagehandHint | null>(null);
   const [telemetry, setTelemetry] = useState<TurnTelemetry[]>(session.directorTelemetry ?? []);
+  const [turnLog, setTurnLog] = useState<DirectorTurnTelemetryEntry[]>(session.turnLog ?? []);
   const [runtime, setRuntime] = useState<{ engine: "mock" | "step5"; model: string }>();
   const [mobileLedgerOpen, setMobileLedgerOpen] = useState(false);
   const [linkCopyMessage, setLinkCopyMessage] = useState<string | null>(null);
@@ -177,6 +188,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setShortcutsOpen(false);
     setWhisper(null);
     setTelemetry(session.directorTelemetry ?? []);
+    setTurnLog(session.turnLog ?? []);
     setAccusationOpen(false);
     setMobileLedgerOpen(false);
     setLinkCopyMessage(null);
@@ -188,6 +200,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     session.ledger,
     session.hypothesisLinks,
     session.directorTelemetry,
+    session.turnLog,
   ]);
 
   function persist(
@@ -195,6 +208,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     nextCaseView = caseView,
     nextHypothesisLinks = hypothesisLinks,
     nextTelemetry = telemetry,
+    nextTurnLog = turnLog,
   ) {
     saveSession({
       version: 1,
@@ -204,6 +218,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       ledger: nextLedger,
       hypothesisLinks: nextHypothesisLinks,
       directorTelemetry: nextTelemetry,
+      turnLog: nextTurnLog,
       updatedAt: Date.now(),
     });
   }
@@ -268,22 +283,22 @@ export function StageShell({ session }: { session: StoredSession }) {
       if (!response.ok) throw await responseError(response);
       const data = (await response.json()) as TurnResponse;
       const nextCaseView = { ...caseView, clues: mergeClues(caseView.clues, data.clues) };
-      const nextTelemetry: TurnTelemetry[] = [
-        ...telemetry,
-        {
-          turn: data.nextLedger.turn,
-          engine: data.meta.engine,
-          model: data.meta.model,
-          repaired: data.meta.repaired,
-          latencyMs: data.meta.latencyMs,
-          violations: data.meta.violations,
-          usage: data.meta.usage,
-        },
-      ];
+      const telemetryEntry: TurnTelemetry = {
+        turn: data.nextLedger.turn,
+        engine: data.meta.engine,
+        model: data.meta.model,
+        repaired: data.meta.repaired,
+        latencyMs: data.meta.latencyMs,
+        violations: data.meta.violations,
+        usage: data.meta.usage,
+      };
+      const nextTelemetry = [...telemetry, telemetryEntry];
+      const nextTurnLog = [...turnLog, buildDirectorTurnLogEntry(telemetryEntry)];
       setCaseView(nextCaseView);
       setLedger(data.nextLedger);
       setTelemetry(nextTelemetry);
-      persist(data.nextLedger, nextCaseView, hypothesisLinks, nextTelemetry);
+      setTurnLog(nextTurnLog);
+      persist(data.nextLedger, nextCaseView, hypothesisLinks, nextTelemetry, nextTurnLog);
       if (data.beat.contradictionVerified) {
         showContradiction(data.beat.contradictionVerified);
       } else if (data.clues.length > previousClueCount) {
@@ -858,6 +873,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       <DirectorInspectorDrawer
         open={inspectorOpen}
         telemetry={telemetry}
+        turnLog={turnLog}
         currentBeat={currentBeat}
         verdict={ledger.verdict}
         runtime={runtime}

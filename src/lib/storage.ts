@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TurnTelemetrySchema } from "./director-telemetry";
+import { DirectorTurnTelemetryEntrySchema, TurnTelemetrySchema } from "./director-telemetry";
 import {
   PublicCaseViewSchema,
   SessionLedgerSchema,
@@ -34,6 +34,7 @@ const StoredSessionSchema = z.object({
   ledger: SessionLedgerSchema,
   hypothesisLinks: z.array(HypothesisLinkSchema).max(42).default([]),
   directorTelemetry: z.array(TurnTelemetrySchema).max(50).default([]),
+  turnLog: z.array(DirectorTurnTelemetryEntrySchema).max(50).default([]),
   updatedAt: z.number().finite(),
 });
 
@@ -116,6 +117,7 @@ export function createStoredSession(caseView: PublicCaseView, caseToken?: string
     ledger: createInitialLedgerFromPublicCase(caseView, sessionId, caseToken),
     hypothesisLinks: [],
     directorTelemetry: [],
+    turnLog: [],
     updatedAt: Date.now(),
   };
 }
@@ -139,7 +141,12 @@ export function saveSession(session: StoredSession, storage?: SessionStorage): b
     );
     target.setItem(
       sessionKey(session.sessionId),
-      JSON.stringify({ ...session, hypothesisLinks, updatedAt: Date.now() }),
+      JSON.stringify({
+        ...session,
+        hypothesisLinks,
+        turnLog: session.turnLog ?? [],
+        updatedAt: Date.now(),
+      }),
     );
     return true;
   } catch {

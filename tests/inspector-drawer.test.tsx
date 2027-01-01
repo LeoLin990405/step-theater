@@ -10,14 +10,21 @@ import {
   type StageBeat,
 } from "../src/lib/schema";
 import {
+  DirectorTurnTelemetryEntrySchema,
   TokenUsageSchema,
+  buildDirectorTurnLog,
   summarizeTelemetry,
+  type DirectorTurnTelemetryEntry,
   type TurnTelemetry,
 } from "../src/lib/director-telemetry";
 
 const blueprint = getFlagshipCase("last-signal-deck-4");
 const caseView = projectPublicCase(blueprint);
 const ledger = createInitialLedger(blueprint, "session_inspector_test");
+
+function legacyUsageForLog() {
+  return { promptTokens: 200, completionTokens: 30, totalTokens: 230 };
+}
 const verdict = runMockAccusation(blueprint, ledger, {
   suspectId: "suspect_voss",
   clueIds: ["clue_burnt_relay"],
@@ -98,6 +105,124 @@ describe("Task 13 Director Inspector", () => {
     expect(markup).toContain("0.0%");
     expect(markup).toContain("Reasoning Tokens");
     expect(markup).toContain("&quot;mood&quot;: &quot;storm&quot;");
+  });
+
+  it("builds validated per-turn log entries with cache hit rates and safe token defaults", () => {
+    const log = buildDirectorTurnLog([
+      {
+        ...telemetry[0]!,
+        usage: {
+          promptTokens: 100,
+          completionTokens: 20,
+          totalTokens: 120,
+          cachedTokens: 45,
+          reasoningTokens: 7,
+        },
+      },
+      {
+        ...telemetry[1]!,
+        usage: {
+          promptTokens: 200,
+          completionTokens: 30,
+          totalTokens: 230,
+          cachedTokens: 120,
+          reasoningTokens: 9,
+        },
+      },
+    ]);
+
+    expect(log).toEqual([
+      {
+        turn: 1,
+        latencyMs: 100,
+        promptTokens: 100,
+        cachedTokens: 45,
+        cacheHitRate: 45,
+        reasoningTokens: 7,
+        repaired: true,
+        violations: ["speakerId: unknown suspect ghost"],
+      },
+      {
+        turn: 2,
+        latencyMs: 300,
+        promptTokens: 200,
+        cachedTokens: 120,
+        cacheHitRate: 60,
+        reasoningTokens: 9,
+        repaired: false,
+        violations: [],
+      },
+    ]);
+    expect(DirectorTurnTelemetryEntrySchema.safeParse(log[0]).success).toBe(true);
+    expect(buildDirectorTurnLog([{ ...telemetry[1]!, usage: legacyUsageForLog() }])[0]).toMatchObject({
+      cachedTokens: 0,
+      reasoningTokens: 0,
+      cacheHitRate: 0,
+    });
+  });
+
+  it("renders a turn-by-turn telemetry timeline with guard violation details", () => {
+    const turnLog: DirectorTurnTelemetryEntry[] = [
+      {
+        turn: 1,
+        latencyMs: 100,
+        promptTokens: 100,
+        cachedTokens: 45,
+        cacheHitRate: 45,
+        reasoningTokens: 7,
+        repaired: true,
+        violations: ["speakerId: unknown suspect ghost"],
+      },
+      {
+        turn: 2,
+        latencyMs: 300,
+        promptTokens: 200,
+        cachedTokens: 120,
+        cacheHitRate: 60,
+        reasoningTokens: 9,
+        repaired: false,
+        violations: [],
+      },
+    ];
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={telemetry}
+        turnLog={turnLog}
+        currentBeat={caseView.openingScene}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Turn-by-Turn Telemetry");
+    expect(markup).toContain('data-turn-telemetry="true"');
+    expect(markup).toContain('data-turn-log-entry="1"');
+    expect(markup).toContain('data-turn-log-entry="2"');
+    expect(markup).toContain("45.0%");
+    expect(markup).toContain("60.0%");
+    expect(markup).toContain("100 ms");
+    expect(markup).toContain("300 ms");
+    expect(markup).toContain("Guard violations");
+    expect(markup).toContain("speakerId: unknown suspect ghost");
+    expect(markup).toContain("Repaired");
+    expect(markup).toContain("First pass");
+  });
+
+  it("falls back to an empty timeline when legacy sessions have no turn log", () => {
+    const markup = renderToStaticMarkup(
+      <DirectorInspectorDrawer
+        open
+        telemetry={[]}
+        currentBeat={caseView.openingScene}
+        verdict={undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain("Turn-by-Turn Telemetry");
+    expect(markup).toContain("No turns recorded yet.");
+    expect(markup).not.toContain('data-turn-log-entry="');
   });
 
   it("defaults legacy token telemetry and renders cache and reasoning metrics", () => {

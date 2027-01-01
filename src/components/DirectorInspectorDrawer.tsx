@@ -3,7 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Activity, Fingerprint, X } from "lucide-react";
 import {
+  buildDirectorTurnLog,
   summarizeTelemetry,
+  type DirectorTurnTelemetryEntry,
   type TurnTelemetry,
 } from "../lib/director-telemetry";
 import { StageBeatSchema, type SessionLedger, type StageBeat } from "../lib/schema";
@@ -12,6 +14,7 @@ import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
 interface DirectorInspectorDrawerProps {
   open: boolean;
   telemetry: readonly TurnTelemetry[];
+  turnLog?: readonly DirectorTurnTelemetryEntry[];
   currentBeat: StageBeat;
   verdict: SessionLedger["verdict"];
   onClose: () => void;
@@ -23,6 +26,7 @@ type InspectorTab = "beat" | "proofs" | "truth";
 export function DirectorInspectorDrawer({
   open,
   telemetry,
+  turnLog,
   currentBeat,
   verdict,
   onClose,
@@ -32,6 +36,9 @@ export function DirectorInspectorDrawer({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [requestedTab, setRequestedTab] = useState<InspectorTab>("beat");
   const summary = summarizeTelemetry(telemetry);
+  const effectiveTurnLog = [...(turnLog ?? buildDirectorTurnLog(telemetry))].sort(
+    (left, right) => left.turn - right.turn,
+  );
   const engine = summary.engine ?? runtime?.engine;
   const model = summary.model ?? runtime?.model;
   const activeTab: InspectorTab = requestedTab === "truth" && !verdict ? "beat" : requestedTab;
@@ -141,6 +148,8 @@ export function DirectorInspectorDrawer({
             <TokenMetric label="Total tokens" value={summary.usage.totalTokens} />
           </dl>
 
+          <TurnTelemetryTimeline entries={effectiveTurnLog} />
+
           <section className="mt-6 border border-stage-line bg-stage-surface">
             <div className="flex flex-wrap gap-2 border-b border-stage-line p-3" role="tablist" aria-label="Inspector views">
               <button
@@ -218,6 +227,88 @@ export function DirectorInspectorDrawer({
         </div>
       </section>
     </div>
+  );
+}
+
+function TurnTelemetryTimeline({ entries }: { entries: readonly DirectorTurnTelemetryEntry[] }) {
+  return (
+    <section
+      aria-labelledby="turn-telemetry-heading"
+      data-turn-telemetry="true"
+      className="mt-6 border border-stage-line bg-stage-surface"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stage-line px-4 py-3 sm:px-5">
+        <h3 id="turn-telemetry-heading" className="font-serif text-xl text-stage-chalk">
+          Turn-by-Turn Telemetry
+        </h3>
+        <span className="font-mono text-[10px] text-muted-chalk">
+          {entries.length} {entries.length === 1 ? "turn" : "turns"}
+        </span>
+      </div>
+      {entries.length === 0 ? (
+        <p className="px-4 py-5 text-sm text-muted-chalk sm:px-5">No turns recorded yet.</p>
+      ) : (
+        <ol className="divide-y divide-stage-line">
+          {entries.map((entry) => (
+            <li key={entry.turn} data-turn-log-entry={entry.turn} className="px-4 py-4 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs text-amber-spot">
+                    Turn {String(entry.turn).padStart(2, "0")}
+                  </span>
+                  <span
+                    className={`border px-2 py-0.5 font-mono text-[10px] ${
+                      entry.repaired
+                        ? "border-crimson-seal/50 text-crimson-seal"
+                        : "border-stage-line text-muted-chalk"
+                    }`}
+                  >
+                    {entry.repaired ? "Repaired" : "First pass"}
+                  </span>
+                </div>
+                <span className="font-mono text-[10px] text-muted-chalk">
+                  Prompt {entry.promptTokens.toLocaleString("en-US")} · Cached{" "}
+                  {entry.cachedTokens.toLocaleString("en-US")}
+                </span>
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-3">
+                <div>
+                  <dt className="font-mono text-[10px] text-muted-chalk">Latency</dt>
+                  <dd className="mt-1 font-mono text-sm text-stage-chalk">{entry.latencyMs} ms</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] text-muted-chalk">KV cache</dt>
+                  <dd className="mt-1 font-mono text-sm text-stage-chalk">
+                    {entry.cacheHitRate.toFixed(1)}%
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] text-muted-chalk">Reasoning</dt>
+                  <dd className="mt-1 font-mono text-sm text-stage-chalk">
+                    {entry.reasoningTokens.toLocaleString("en-US")} tok
+                  </dd>
+                </div>
+              </dl>
+              {entry.violations.length > 0 && (
+                <div
+                  data-guard-violations={entry.violations.length}
+                  className="mt-3 border-l-2 border-crimson-seal bg-crimson-seal/5 p-3"
+                >
+                  <p className="font-mono text-[10px] text-crimson-seal">
+                    Guard violations · {entry.violations.length}
+                  </p>
+                  <ul className="mt-2 space-y-1 text-xs leading-relaxed text-stage-chalk/85">
+                    {entry.violations.map((violation, index) => (
+                      <li key={`${entry.turn}-${index}`}>{violation}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

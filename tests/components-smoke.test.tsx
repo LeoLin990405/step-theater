@@ -5,7 +5,8 @@ import { EngineBadge } from "../src/components/EngineBadge";
 import { EpisodeForgeBar } from "../src/components/EpisodeForgeBar";
 import { JudgeGuideModal } from "../src/components/JudgeGuideModal";
 import { PlaybillPoster } from "../src/components/PlaybillPoster";
-import { getFlagshipCase } from "../src/cases";
+import { TheaterMarquee } from "../src/components/TheaterMarquee";
+import { getFlagshipCase, listFlagshipSummaries } from "../src/cases";
 import type { TurnTelemetry } from "../src/lib/director-telemetry";
 import {
   createStoredSession,
@@ -70,15 +71,34 @@ describe("Task 5 Marquee components", () => {
       },
     ];
     session.directorTelemetry = telemetry;
+    session.turnLog = [
+      {
+        turn: 1,
+        latencyMs: 0,
+        promptTokens: 0,
+        cachedTokens: 0,
+        cacheHitRate: 0,
+        reasoningTokens: 0,
+        repaired: false,
+        violations: [],
+      },
+    ];
 
     expect(saveSession(session, storage)).toBe(true);
     expect(loadSession(session.sessionId, storage)?.directorTelemetry).toEqual(telemetry);
+    expect(loadSession(session.sessionId, storage)?.turnLog).toEqual(session.turnLog);
 
-    const { hypothesisLinks: _hypothesisLinks, directorTelemetry: _directorTelemetry, ...legacy } = session;
+    const {
+      hypothesisLinks: _hypothesisLinks,
+      directorTelemetry: _directorTelemetry,
+      turnLog: _turnLog,
+      ...legacy
+    } = session;
     storage.setItem(sessionKey(session.sessionId), JSON.stringify(legacy));
     expect(loadSession(session.sessionId, storage)).toMatchObject({
       hypothesisLinks: [],
       directorTelemetry: [],
+      turnLog: [],
     });
   });
 
@@ -122,6 +142,38 @@ describe("Task 5 Marquee components", () => {
 
     expect(markup).toContain("lg:grid-cols-3");
     expect(markup).toContain('data-marquee-grid="three-column"');
+  });
+
+  it("keeps all three case CTAs above the quiet engineering proof strip", () => {
+    const markup = renderToStaticMarkup(
+      <TheaterMarquee
+        cases={listFlagshipSummaries()}
+        loading={false}
+        onEnterCase={() => undefined}
+      />,
+    );
+    const lastCta = markup.lastIndexOf("Enter Stage");
+    const proofStrip = markup.indexOf('data-engineering-proof-strip="true"');
+
+    expect((markup.match(/Enter Stage/g) ?? []).length).toBe(3);
+    expect(lastCta).toBeGreaterThan(-1);
+    expect(proofStrip).toBeGreaterThan(lastCta);
+    expect(markup).toContain("3.0s P50 live Step 5");
+    expect(markup).toContain("100% strict schema");
+    expect(markup).toContain("5/5 forged playable");
+    expect(markup).toContain("0/7 red-team leaks");
+    expect(markup).toContain("6-engine formally verified");
+  });
+
+  it("places the engineering proof strip below the marquee and above the forge panel", () => {
+    const markup = renderToStaticMarkup(<HomePage />);
+    const marquee = markup.indexOf('data-marquee-grid="three-column"');
+    const proofStrip = markup.indexOf('data-engineering-proof-strip="true"');
+    const forge = markup.indexOf('id="forge-heading"');
+
+    expect(marquee).toBeGreaterThan(-1);
+    expect(proofStrip).toBeGreaterThan(marquee);
+    expect(forge).toBeGreaterThan(proofStrip);
   });
 
   it("renders the forge prompt, premise sparks, and engine badge shell", () => {
