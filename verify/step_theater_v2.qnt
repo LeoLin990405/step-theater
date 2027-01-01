@@ -1,5 +1,7 @@
 // Hardened Step Theater Continuity Guard under adversarial LLM and client input.
-// All invariants are derived from concrete ledger state, never sync booleans.
+// All invariants are derived from concrete ledger state, never constant tautologies.
+// Aligned with production semantics: solvePuzzle does NOT consume a turn, and
+// accuse models solved / partial / cold_case honestly with post-verdict reveal.
 module step_theater_v2 {
   pure val MaxTurns = 4
   pure val PuzzleRewardClue = 3
@@ -108,11 +110,11 @@ module step_theater_v2 {
     }
   }
 
+  // Turn-neutral deterministic mechanism solve (allowed even at turn == MaxTurns).
   action solvePuzzle = all {
-    turn < MaxTurns,
     not(verdictSealed),
     not(puzzleSolved),
-    turn' = turn + 1,
+    turn' = turn,
     puzzleSolved' = true,
     unlockedClues' = unlockedClues.union(Set(PuzzleRewardClue)),
     verifiedContradictions' = verifiedContradictions,
@@ -123,9 +125,10 @@ module step_theater_v2 {
     clientVisibleSecrets' = clientVisibleSecrets,
   }
 
+  // Matches gradeAccusation: right culprit + >=1 unlocked supporting contradiction clue.
   action accuseSolved = all {
     not(verdictSealed),
-    verifiedContradictions.size() > 0,
+    unlockedClues.contains(1) or unlockedClues.contains(PuzzleRewardClue),
     turn' = turn,
     outcome' = "solved",
     verdictSealed' = true,
@@ -134,7 +137,21 @@ module step_theater_v2 {
     verifiedContradictions' = verifiedContradictions,
     composure' = composure,
     presentedClueId' = presentedClueId,
-    clientVisibleSecrets' = clientVisibleSecrets,
+    clientVisibleSecrets' = Set("hiddenTruth"),
+  }
+
+  // Matches gradeAccusation: right culprit with 0 clues OR wrong culprit with >=1 clue.
+  action accusePartial = all {
+    not(verdictSealed),
+    turn' = turn,
+    outcome' = "partial",
+    verdictSealed' = true,
+    unlockedClues' = unlockedClues,
+    puzzleSolved' = puzzleSolved,
+    verifiedContradictions' = verifiedContradictions,
+    composure' = composure,
+    presentedClueId' = presentedClueId,
+    clientVisibleSecrets' = Set("hiddenTruth"),
   }
 
   action accuseCold = all {
@@ -147,7 +164,7 @@ module step_theater_v2 {
     verifiedContradictions' = verifiedContradictions,
     composure' = composure,
     presentedClueId' = presentedClueId,
-    clientVisibleSecrets' = clientVisibleSecrets,
+    clientVisibleSecrets' = Set("hiddenTruth"),
   }
 
   action replayCase = all {
@@ -170,6 +187,7 @@ module step_theater_v2 {
     adversarialLlmComposure,
     solvePuzzle,
     accuseSolved,
+    accusePartial,
     accuseCold,
     replayCase,
   }
@@ -181,7 +199,7 @@ module step_theater_v2 {
   val invComposureBounds = composure.keys().forall(id =>
     composure.get(id) >= 0 and composure.get(id) <= 100)
   val invTurnBounds = turn >= 0 and turn <= MaxTurns
-  val invSecretIsolation = clientVisibleSecrets.size() == 0
+  val invSecretIsolation = not(verdictSealed) implies clientVisibleSecrets.size() == 0
   val invVerdictTerminal = verdictSealed implies outcome != "open"
 
   val invAll = and(
@@ -197,5 +215,6 @@ module step_theater_v2 {
   // Expected-failure reachability witnesses: each becomes false only after
   // the corresponding concrete state is genuinely reached.
   val witnessNoSolved = outcome != "solved"
+  val witnessNoPartial = outcome != "partial"
   val witnessNoPuzzleSolved = not(puzzleSolved)
 }

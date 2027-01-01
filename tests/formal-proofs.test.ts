@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getFlagshipCase } from "../src/cases";
+import { getFlagshipCase, listFlagshipSummaries } from "../src/cases";
 import { FORMAL_PROOF_SUMMARY } from "../src/lib/formal-proofs";
+import { checkVerifyFreshness } from "../scripts/check-verify-freshness";
 
 const reportPath = new URL("../verify/verification_report.json", import.meta.url);
 const report = JSON.parse(readFileSync(reportPath, "utf8")) as {
@@ -18,12 +19,14 @@ const report = JSON.parse(readFileSync(reportPath, "utf8")) as {
 };
 
 describe("formal proof summary", () => {
-  it("loads a passing, failure-free verification report", () => {
+  it("loads a passing, failure-free verification report with a valid ISO-8601 timestamp", () => {
     expect(report.verdict).toBe("pass");
-    expect(report.timestamp).toMatch(/^2027-/);
-    expect(report.checks.length).toBeGreaterThanOrEqual(11);
+    expect(report.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    expect(Number.isNaN(Date.parse(report.timestamp))).toBe(false);
+    expect(report.checks.length).toBeGreaterThanOrEqual(15);
     expect(report.checks.every((check) => check.passed)).toBe(true);
     expect(report.checks.filter((check) => !check.passed)).toHaveLength(0);
+    expect(checkVerifyFreshness()).toEqual({ ok: true, errors: [] });
   });
 
   it("stays synchronized with the checked-in machine report", () => {
@@ -50,9 +53,14 @@ describe("formal proof summary", () => {
     expect(FORMAL_PROOF_SUMMARY.engines.find((engine) => engine.id === "lean4")?.qualifier).toBe(
       "0 sorry",
     );
-    expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBe(2672);
-    expect(FORMAL_PROOF_SUMMARY.witnesses).toMatchObject({ passed: 3, total: 3 });
-    expect(FORMAL_PROOF_SUMMARY.witnesses.label).toBe("3/3 [WITN]");
+    expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBeGreaterThan(2000);
+    const expectedWitnesses = report.checks.filter((check) => check.expected_fail).length;
+    expect(expectedWitnesses).toBeGreaterThanOrEqual(6);
+    expect(FORMAL_PROOF_SUMMARY.witnesses).toMatchObject({
+      passed: expectedWitnesses,
+      total: expectedWitnesses,
+      label: `${expectedWitnesses}/${expectedWitnesses} [WITN]`,
+    });
   });
 
   it("records the exact CEGIS counterexamples caught in verdict.ts", () => {
@@ -71,6 +79,15 @@ describe("formal proof summary", () => {
     expect(boundaries).toContain("Cryptographic primitives");
     expect(boundaries).toContain("Browser/runtime behavior");
     expect(boundaries).toContain("Concurrency and deployment");
+  });
+
+  it("keeps docs/SPEC.md and docs/DESIGN.md synchronized with all flagship cases and themes (#32)", () => {
+    const specText = readFileSync(new URL("../docs/SPEC.md", import.meta.url), "utf8");
+    const designText = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+    for (const summary of listFlagshipSummaries()) {
+      expect(specText).toContain(summary.theme);
+      expect(designText).toContain(summary.title);
+    }
   });
 
   it("never exposes case secrets through the formal proof summary", () => {

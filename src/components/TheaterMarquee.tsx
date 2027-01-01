@@ -11,11 +11,12 @@ interface TheaterMarqueeProps {
 }
 
 const ENGINEERING_PROOF = [
-  "3.0s P50 live Step 5",
+  "2.8s P50 live Step 5 (Jan 2027)",
+  "64.1% KV cache",
   "100% strict schema",
   "5/5 forged playable",
   "0/7 red-team leaks",
-  "6-engine formally verified",
+  "6-engine verified",
 ] as const;
 
 export function TheaterMarquee({

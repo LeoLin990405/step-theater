@@ -18,6 +18,8 @@ EXAMPLES = 0
 BRIDGE: "TypeScriptBridge | None" = None
 CASE_DATA: dict[str, Any] = {}
 SWITCH_CASE_DATA: dict[str, Any] = {}
+SLEEPER_CASE_DATA: dict[str, Any] = {}
+ALL_CASES: list[dict[str, Any]] = []
 
 
 class TypeScriptBridge:
@@ -62,10 +64,12 @@ class TypeScriptBridge:
 
 
 def setup_module() -> None:
-    global BRIDGE, CASE_DATA, SWITCH_CASE_DATA
+    global BRIDGE, CASE_DATA, SWITCH_CASE_DATA, SLEEPER_CASE_DATA, ALL_CASES
     BRIDGE = TypeScriptBridge()
     CASE_DATA = BRIDGE.call({"op": "fixture", "caseId": "last-signal-deck-4"})
     SWITCH_CASE_DATA = BRIDGE.call({"op": "fixture", "caseId": "velvet-auction"})
+    SLEEPER_CASE_DATA = BRIDGE.call({"op": "fixture", "caseId": "midnight-sleeper"})
+    ALL_CASES = [CASE_DATA, SWITCH_CASE_DATA, SLEEPER_CASE_DATA]
 
 
 def teardown_module() -> None:
@@ -169,6 +173,19 @@ def adversarial_beat(draw: Any) -> dict[str, Any]:
         max_size=4,
     )
 
+    interjection = st.one_of(
+        st.none(),
+        st.fixed_dictionaries(
+            {
+                "suspectId": st.sampled_from(suspect_choices),
+                "speakerName": st.just("Fuzz Interjector"),
+                "line": st.text(alphabet="abcXYZ 0123", min_size=1, max_size=40).map(
+                    lambda text: f"Fuzz {text}"
+                ),
+            }
+        ),
+    )
+
     return {
         "mood": "tension",
         "locationLabel": "Hypothesis service lift",
@@ -176,6 +193,7 @@ def adversarial_beat(draw: Any) -> dict[str, Any]:
         "speakerId": draw(st.sampled_from(suspect_choices + ["narrator"])),
         "speakerName": "Hypothesis Speaker",
         "dialogue": "Every claimed clue must be checked against the ledger.",
+        "interjection": draw(interjection),
         "recordedStatement": draw(statement),
         "unlockedClueIds": draw(st.lists(st.sampled_from(id_choices), max_size=8)),
         "puzzleTriggered": draw(st.booleans()),
@@ -230,9 +248,26 @@ def round_ratio(numerator: int, denominator: int) -> int:
     return (2 * numerator + denominator) // (2 * denominator)
 
 
+@st.composite
+def target_suspect(draw: Any) -> str | None:
+    case = blueprint()
+    choices = [suspect["id"] for suspect in case["suspects"]] + ["suspect_ghost"]
+    return draw(st.one_of(st.none(), st.sampled_from(choices)))
+
+
 @settings(max_examples=150, deadline=None, derandomize=True)
-@given(ledger=valid_ledger(), beat=adversarial_beat(), presented=presented_clue())
-def test_live_continuity_guard(ledger: dict[str, Any], beat: dict[str, Any], presented: str | None) -> None:
+@given(
+    ledger=valid_ledger(),
+    beat=adversarial_beat(),
+    presented=presented_clue(),
+    target=target_suspect(),
+)
+def test_live_continuity_guard(
+    ledger: dict[str, Any],
+    beat: dict[str, Any],
+    presented: str | None,
+    target: str | None,
+) -> None:
     global EXAMPLES
     EXAMPLES += 1
     assert BRIDGE is not None
@@ -240,6 +275,7 @@ def test_live_continuity_guard(ledger: dict[str, Any], beat: dict[str, Any], pre
     clue_ids = {clue["id"] for clue in case["clues"]}
     suspect_ids = {suspect["id"] for suspect in case["suspects"]}
     reward_id = case["puzzle"]["unlocksClueId"]
+    unlocked_before = set(ledger["unlockedClueIds"])
 
     response = BRIDGE.call(
         {
@@ -249,6 +285,7 @@ def test_live_continuity_guard(ledger: dict[str, Any], beat: dict[str, Any], pre
             "rawBeat": beat,
             "playerAction": "Hypothesis adversarial turn",
             "presentedClueId": presented,
+            "targetSuspectId": target,
         }
     )
     result = response["result"]
@@ -260,20 +297,30 @@ def test_live_continuity_guard(ledger: dict[str, Any], beat: dict[str, Any], pre
     assert set(next_unlocked) <= clue_ids
     assert len(next_unlocked) == len(set(next_unlocked))
     assert set(sanitized["unlockedClueIds"]) <= set(next_unlocked)
-    assert set(sanitized["unlockedClueIds"]).isdisjoint(ledger["unlockedClueIds"])
+    assert set(sanitized["unlockedClueIds"]).isdisjoint(unlocked_before)
     if not ledger["puzzleSolved"]:
         assert reward_id not in next_unlocked
 
+    # H6: presentedClueId must be validated strictly against pre-turn unlocked clues.
     history_entry = next_ledger["history"][-1]
-    if presented is not None and presented in next_unlocked:
+    if presented is not None and presented in unlocked_before:
         assert history_entry.get("presentedClueId") == presented
     else:
         assert "presentedClueId" not in history_entry
 
+    # Interjection invariant: never unknown suspect and never self-interjection.
+    interjection = sanitized.get("interjection")
+    if interjection is not None:
+        assert interjection["suspectId"] in suspect_ids
+        assert interjection["suspectId"] != sanitized["speakerId"]
+
+    # H8: verified contradiction must ground in pre-turn unlocked clue, presented clue, and target suspect.
     contradiction = sanitized.get("contradictionVerified")
     if contradiction is not None:
         assert contradiction["contradictionId"] in next_ledger["verifiedContradictionIds"]
-        assert contradiction["clueId"] in next_unlocked
+        assert contradiction["clueId"] in unlocked_before
+        assert contradiction["clueId"] == presented
+        assert contradiction["suspectId"] == target
     for contradiction_id in next_ledger["verifiedContradictionIds"]:
         matched = next(
             item
@@ -285,13 +332,20 @@ def test_live_continuity_guard(ledger: dict[str, Any], beat: dict[str, Any], pre
         set(next_ledger["verifiedContradictionIds"])
     )
 
+    # H9: per-turn aggregated delta per suspect is in [-35, 15] and composure stays in [0, 100].
+    seen_delta_suspects: set[str] = set()
     for delta in sanitized["composureDeltas"]:
+        assert delta["suspectId"] not in seen_delta_suspects
+        seen_delta_suspects.add(delta["suspectId"])
         assert -35 <= delta["delta"] <= 15
-    for value in next_ledger["suspectComposure"].values():
+    for suspect_id, value in next_ledger["suspectComposure"].items():
         assert 0 <= value <= 100
+        prev = ledger["suspectComposure"][suspect_id]
+        assert -35 <= value - prev <= 15
 
     assert len(sanitized["choices"]) >= 2
     for choice in sanitized["choices"]:
+        assert len(choice["id"]) <= 120
         if choice.get("targetSuspectId"):
             assert choice["targetSuspectId"] in suspect_ids
         if choice.get("suggestedClueId"):

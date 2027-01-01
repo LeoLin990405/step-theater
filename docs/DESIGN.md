@@ -118,7 +118,7 @@ Desktop uses an asymmetric **62% Stage / 38% Evidence Ledger** split (`>= 1024px
 
 ---
 
-## 5. Two Flagship Cases (Complete Built-In Content)
+## 5. Three Flagship Cases (Complete Built-In Content)
 
 ### Case 1: *The Last Signal on Deck 4*
 - **Setting**: November 1989, aboard cable-repair vessel *CS Meridian* in the North Atlantic. The transatlantic fiber trunk was cleanly cut at `02:14 GMT` during a squall.
@@ -141,3 +141,8 @@ Desktop uses an asymmetric **62% Stage / 38% Evidence Ledger** split (`>= 1024px
   - **C1**: Elena claims she hadn't handled fresh varnish all evening, contradicted by **UV Lamp Smudge Swab** (fresh resin glow on the velvet rope clasp she adjusted at `21:13`).
   - **C2**: Elena claims the east corridor was locked from inside, contradicted by **Coat-Check Tag #19** (her scarf returned with brass fuse-box dust matching Soren's missing key).
   - **Puzzle**: **Blackout Fuse-Box Sequence** (aligning 3 breaker switches matching the `21:08` vault circuit map) unlocks **Backstage Service Door Log**.
+
+### Case 3: *Midnight on the Orient Sleeper* (`train_noir`)
+- **Setting**: December 1968, snowbound Zurich Sleeper Express. Diplomatic courier Anton Vane collapses inside Compartment 4 during an unscheduled 01:17 Alpine halt.
+- **Suspects**: **Élise Moreau** (Diplomatic Attaché), **Dr. Viktor Haas** (Ship's Physician / Passenger), **Jakob Steiner** (Sleeping-Car Conductor).
+- **Puzzle**: **UV Redacted Document Inspector** (`redacted_doc`, code `0417` assembled from the two-digit carriage stamp `04` and two-digit stop minute `17`) unlocks the rewritten manifest proof.

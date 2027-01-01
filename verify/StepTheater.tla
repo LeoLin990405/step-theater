@@ -89,20 +89,29 @@ AdversarialLlmComposure ==
                    presentedClueId, outcome, verdictSealed,
                    clientVisibleSecrets>>
 
+\* Turn-neutral deterministic puzzle solve (allowed even when turn = MaxTurns).
 SolvePuzzle ==
-  /\ turn < MaxTurns
   /\ ~verdictSealed
   /\ ~puzzleSolved
-  /\ turn' = turn + 1
   /\ puzzleSolved' = TRUE
   /\ unlockedClues' = unlockedClues \cup {PuzzleReward}
-  /\ UNCHANGED <<verifiedContradictions, composure, presentedClueId,
+  /\ UNCHANGED <<turn, verifiedContradictions, composure, presentedClueId,
                  outcome, verdictSealed, clientVisibleSecrets>>
 
+\* Matches gradeAccusation: right culprit + >=1 unlocked supporting contradiction clue.
 AccuseSolved ==
   /\ ~verdictSealed
-  /\ verifiedContradictions # {}
+  /\ \E k \in ContradictionIds : ContradictionClue(k) \in unlockedClues
   /\ outcome' = "solved"
+  /\ verdictSealed' = TRUE
+  /\ clientVisibleSecrets' = {"hiddenTruth"}
+  /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
+                 composure, presentedClueId>>
+
+\* Matches gradeAccusation: right culprit with 0 clues OR wrong culprit with >=1 clue.
+AccusePartial ==
+  /\ ~verdictSealed
+  /\ outcome' = "partial"
   /\ verdictSealed' = TRUE
   /\ clientVisibleSecrets' = {"hiddenTruth"}
   /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
@@ -135,6 +144,7 @@ Next ==
   \/ AdversarialLlmComposure
   \/ SolvePuzzle
   \/ AccuseSolved
+  \/ AccusePartial
   \/ AccuseCold
   \/ ReplayCase
 

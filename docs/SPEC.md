@@ -6,9 +6,9 @@ Build **Step Theater**, an instant-play interactive mystery web theater powered 
 
 ### Core Promise (from Hackathon Registration)
 - **Target audience**: Interactive fiction & mystery game players (and hackathon judges testing within 3 minutes).
-- **Input**: Pick one of 2 flagship cases (zero login, instant play) OR enter a 1-sentence premise to forge a custom episode; then question suspects, present evidence cards, solve inline puzzles, and make a final accusation.
+- **Input**: Pick one of 3 flagship cases (zero login, instant play) OR enter a 1-sentence premise to forge a custom episode; then question suspects, present evidence cards, solve inline puzzles, and make a final accusation.
 - **Step 5 core AI role**: Acts as a **Structured-State Narrative Director** via OpenAI-compatible Chat Completions (`response_format: json_schema`), maintaining multi-turn continuity across clues, suspect motives, composure, and contradictions—and compiling 1-sentence premises into valid playable `CaseBlueprint`s.
-- **Visible milestone by Jan 6**: Live deployed web theater with 2 polished playable cases + 1-click custom episode generator + real 15-turn Step 5 benchmark report.
+- **Visible milestone by Jan 6**: Live deployed web theater with 3 polished playable cases + 1-click custom episode generator + real Step 5 stress & 6-engine formal verification reports.
 
 ---
 
@@ -70,9 +70,9 @@ interface InlinePuzzle {
   id: string;
   title: string;
   prompt: string;
-  kind: "code_lock" | "switch_board";
-  solution: string;        // SERVER ONLY (e.g. "0214" or "101")
-  hintClueId: string;      // clue ID that helps solve it
+  kind: "code_lock" | "switch_board" | "redacted_doc";
+  solution: string;        // SERVER ONLY (4 digits, 3 binary bits, or 4 uppercase alphanumeric chars)
+  hintClueId: string;      // clue ID that helps solve it (startsUnlocked for forged cases)
   unlocksClueId: string;   // clue ID unlocked upon solving
 }
 
@@ -94,7 +94,7 @@ interface CaseBlueprint {
   subtitle: string;
   setting: string;
   premise: string;
-  theme: "maritime_noir" | "gallery_noir" | "custom_noir";
+  theme: "maritime_noir" | "gallery_noir" | "train_noir" | "custom_noir";
   maxTurns: number;        // default 15
   openingScene: StageBeat;
   suspects: Suspect[];     // exactly 3
@@ -207,7 +207,7 @@ Request path for every AI call:
 | Method & Path | Input | Output | Notes |
 |---|---|---|---|
 | `GET /api/health` | — | `{ ok: true, mode: "live" \| "mock", model, baseUrlHost }` | Never leaks API key. |
-| `GET /api/cases` | — | `{ cases: PublicCaseSummary[] }` | Lists the 2 flagship cases (no hidden truth). |
+| `GET /api/cases` | — | `{ cases: PublicCaseSummary[] }` | Lists the 3 flagship cases (no hidden truth). |
 | `GET /api/cases/[id]` | — | `{ caseView: PublicCaseView }` | Returns client-safe blueprint for a flagship case. |
 | `POST /api/director/turn` | `{ caseId, caseToken?, ledger, action, targetSuspectId?, presentedClueId? }` | `{ ok: true, beat, nextLedger, meta: { engine, repaired, latencyMs, violations } }` | Runs Step 5 + Continuity Guard. |
 | `POST /api/puzzle/solve` | `{ caseId, caseToken?, ledger, attempt }` | `{ ok: true, solved: boolean, unlockedClue?, message }` | Deterministic server-side puzzle verification (solution never sent to client). |

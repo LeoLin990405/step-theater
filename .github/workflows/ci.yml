@@ -33,8 +33,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Verify formal proof freshness and forbid sorry/axiom/-deadlock
+        run: pnpm tsx scripts/check-verify-freshness.ts
+
       - name: Assert formal verification report consistency
-        run: pnpm test -- tests/formal-proofs.test.ts
+        run: pnpm exec vitest run tests/formal-proofs.test.ts
 
       - name: Build
         run: pnpm build

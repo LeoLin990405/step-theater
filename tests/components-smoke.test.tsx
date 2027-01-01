@@ -158,11 +158,12 @@ describe("Task 5 Marquee components", () => {
     expect((markup.match(/Enter Stage/g) ?? []).length).toBe(3);
     expect(lastCta).toBeGreaterThan(-1);
     expect(proofStrip).toBeGreaterThan(lastCta);
-    expect(markup).toContain("3.0s P50 live Step 5");
+    expect(markup).toContain("2.8s P50 live Step 5 (Jan 2027)");
+    expect(markup).toContain("64.1% KV cache");
     expect(markup).toContain("100% strict schema");
     expect(markup).toContain("5/5 forged playable");
     expect(markup).toContain("0/7 red-team leaks");
-    expect(markup).toContain("6-engine formally verified");
+    expect(markup).toContain("6-engine verified");
   });
 
   it("places the engineering proof strip below the marquee and above the forge panel", () => {

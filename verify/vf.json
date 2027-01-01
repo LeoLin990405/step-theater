@@ -5,8 +5,14 @@
     "step_theater_v1.qnt"
   ],
   "expect_fail_invariants": {
+    "step_theater_v1.qnt": [
+      "invNoClientAutoUnlock",
+      "invPuzzleRewardGate",
+      "invSecretIsolation"
+    ],
     "step_theater_v2.qnt": [
       "witnessNoSolved",
+      "witnessNoPartial",
       "witnessNoPuzzleSolved"
     ]
   },

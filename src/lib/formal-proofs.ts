@@ -100,7 +100,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       name: "SymPy",
       verdict: "SYMBOLIC_PROVED",
       evidence:
-        "Closed-form verdict monotonicity and bounds plus all feasible composure-clamp branches and Lipschitz checks.",
+        "Closed-form verdict monotonicity and bounds plus exact 7 feasible / 2 infeasible composure-clamp branch proofs with witnesses.",
       status: statusOf(sympy),
     },
     {
@@ -109,21 +109,22 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       verdict: "PROVED_LEAN",
       qualifier: "0 sorry",
       evidence:
-        "Eight kernel-checked theorems cover clamp bounds, composure steps, verdict scoring, tier order, and the v2 token length bound.",
+        "Kernel-checked theorems cover clamp bounds, composure steps, numeric verdict scoring, tier order, and the v2 token length bound (TypeScript clue-list deduplication is verified separately via Hypothesis and Vitest).",
       status: statusOf(lean),
     },
     {
       id: "tla",
       name: "TLA+ TLC",
       verdict: "MODEL_CHECKED_EXHAUSTIVE",
-      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with deadlock checking enabled.`,
+      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with turn-neutral puzzle solving, partial verdicts, post-verdict reveal, and deadlock checking enabled.`,
       status: statusOf(tlc),
     },
     {
       id: "quint",
       name: "Quint",
       verdict: "FUZZED_ZERO_VIOLATIONS",
-      evidence: "500 randomized samples × 25 steps over the hardened adversarial state machine.",
+      evidence:
+        "500 randomized samples × 25 steps over the hardened adversarial state machine with non-tautological pre-verdict secret isolation and 3 reachability witnesses.",
       status: statusOf(quint),
     },
     {

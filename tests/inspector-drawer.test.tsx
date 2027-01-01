@@ -324,7 +324,7 @@ describe("Task 13 Director Inspector", () => {
     expect(markup).toContain("Formal Proofs");
     expect(markup).toContain('data-formal-proofs="true"');
     expect(markup).toContain("6-engine verified");
-    expect(markup).toContain("3/3 [WITN]");
+    expect(markup).toContain(FORMAL_PROOF_SUMMARY.witnesses.label);
     for (const engine of FORMAL_PROOF_SUMMARY.engines) {
       expect(markup).toContain(engine.name);
       expect(markup).toContain(engine.verdict);
