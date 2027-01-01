@@ -75,6 +75,190 @@ function stringPath(startX: number, endX: number, index: number): string {
   return `M ${startX} 112 C ${startX + bend} 238, ${endX - bend} 332, ${endX} 452`;
 }
 
+interface MobileDeductionBoardProps {
+  caseView: PublicCaseView;
+  ledger: SessionLedger;
+  clues: PublicCaseView["clues"];
+  verifiedLinks: VerifiedContradictionLink[];
+  hypothesisLinks: HypothesisLink[];
+  selectedSuspectId?: string;
+  notice: string | null;
+  onChooseSuspect: (suspectId: string) => void;
+  onChooseClue: (clueId: string) => void;
+  onConfront: (suspectId: string, clueId: string) => void;
+}
+
+function MobileDeductionBoard({
+  caseView,
+  ledger,
+  clues,
+  verifiedLinks,
+  hypothesisLinks,
+  selectedSuspectId,
+  notice,
+  onChooseSuspect,
+  onChooseClue,
+  onConfront,
+}: MobileDeductionBoardProps) {
+  const suspectName = (suspectId: string) =>
+    caseView.suspects.find((suspect) => suspect.id === suspectId)?.name ?? suspectId;
+  const clueName = (clueId: string) =>
+    caseView.clues.find((clue) => clue.id === clueId)?.title ?? clueId;
+
+  return (
+    <div data-deduction-mobile="true" className="min-h-0 space-y-5 p-4 md:hidden">
+      <section aria-labelledby="mobile-suspects-heading">
+        <h3 id="mobile-suspects-heading" className="font-serif text-xl text-stage-chalk">
+          Suspects
+        </h3>
+        <div className="mt-3 space-y-2">
+          {caseView.suspects.map((suspect) => {
+            const value = ledger.suspectComposure[suspect.id] ?? suspect.initialComposure;
+            return (
+              <button
+                key={suspect.id}
+                type="button"
+                data-mobile-suspect={suspect.id}
+                aria-pressed={selectedSuspectId === suspect.id}
+                onClick={() => onChooseSuspect(suspect.id)}
+                className={`flex w-full min-w-0 items-center gap-3 border p-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                  selectedSuspectId === suspect.id
+                    ? "border-amber-spot bg-amber-spot/10"
+                    : "border-stage-line bg-stage-surface"
+                }`}
+              >
+                <span className="w-20 shrink-0">
+                  <SuspectPortrait
+                    seed={suspect.portraitSeed}
+                    name={suspect.name}
+                    composure={value}
+                    active={selectedSuspectId === suspect.id}
+                    size="sm"
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-serif text-lg text-stage-chalk">
+                    {suspect.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted-chalk">{suspect.role}</span>
+                  <span className="mt-1 block font-mono text-[11px] text-amber-spot">
+                    Composure {value}%
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-labelledby="mobile-clues-heading">
+        <h3 id="mobile-clues-heading" className="font-serif text-xl text-stage-chalk">
+          Ivory clues
+        </h3>
+        <div className="mt-3 space-y-2">
+          {clues.map((clue) => {
+            const linked = hypothesisLinks.some((link) => link.clueId === clue.id);
+            const verified = verifiedLinks.some((link) => link.clueId === clue.id);
+            return (
+              <button
+                key={clue.id}
+                type="button"
+                data-mobile-clue={clue.id}
+                aria-pressed={linked}
+                onClick={() => onChooseClue(clue.id)}
+                className="clue-slip w-full min-w-0 break-words border border-dossier-ink/25 p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-spot"
+              >
+                <span className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 font-serif text-base leading-tight text-dossier-ink">
+                    {clue.title}
+                  </span>
+                  <span
+                    className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
+                      verified
+                        ? "bg-crimson-seal"
+                        : linked
+                          ? "bg-amber-spot"
+                          : "border border-dossier-ink/40"
+                    }`}
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="mt-2 block font-mono text-[10px] leading-relaxed text-dossier-ink/65">
+                  {clue.location}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-labelledby="mobile-verified-heading">
+        <h3 id="mobile-verified-heading" className="font-serif text-xl text-stage-chalk">
+          Verified contradictions
+        </h3>
+        <div className="mt-3 space-y-2">
+          {verifiedLinks.length === 0 ? (
+            <p className="border border-stage-line bg-stage-surface p-3 text-sm text-muted-chalk">
+              No verified contradictions yet.
+            </p>
+          ) : (
+            verifiedLinks.map((link) => (
+              <article
+                key={link.contradictionId}
+                data-mobile-verified={link.contradictionId}
+                className="border-l-4 border-crimson-seal bg-crimson-seal/10 p-3"
+              >
+                <p className="font-sans text-sm font-semibold text-stage-chalk">
+                  {suspectName(link.suspectId)} ↔ {clueName(link.clueId)}
+                </p>
+                <p className="mt-1 break-words text-sm leading-relaxed text-stage-chalk/80">
+                  {link.explanation}
+                </p>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="mobile-hypotheses-heading">
+        <h3 id="mobile-hypotheses-heading" className="font-serif text-xl text-stage-chalk">
+          Amber hypotheses
+        </h3>
+        <div className="mt-3 space-y-2">
+          {hypothesisLinks.length === 0 ? (
+            <p className="border border-stage-line bg-stage-surface p-3 text-sm text-muted-chalk">
+              Choose a suspect, then an ivory clue to pin a hypothesis.
+            </p>
+          ) : (
+            hypothesisLinks.map((link) => (
+              <article
+                key={linkKey(link)}
+                data-mobile-hypothesis={linkKey(link)}
+                className="border border-amber-spot/45 bg-amber-spot/5 p-3"
+              >
+                <p className="break-words font-serif text-lg text-stage-chalk">
+                  {suspectName(link.suspectId)} ↔ {clueName(link.clueId)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onConfront(link.suspectId, link.clueId)}
+                  className="mt-3 w-full bg-amber-spot px-4 py-2.5 text-sm font-medium text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                >
+                  Confront on stage
+                </button>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
+
+      <p role="status" className="border-t border-stage-line pt-3 text-sm text-muted-chalk">
+        {notice ?? "Choose a suspect portrait, then an ivory clue to pin an amber thread."}
+      </p>
+    </div>
+  );
+}
+
 export function DeductionBoard({
   open,
   caseView,
@@ -198,7 +382,20 @@ export function DeductionBoard({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto md:overflow-hidden">
+          <MobileDeductionBoard
+            caseView={caseView}
+            ledger={ledger}
+            clues={clues}
+            verifiedLinks={verifiedLinks}
+            hypothesisLinks={hypothesisLinks}
+            selectedSuspectId={selectedSuspectId}
+            notice={notice}
+            onChooseSuspect={chooseSuspect}
+            onChooseClue={chooseClue}
+            onConfront={onConfront}
+          />
+          <div data-deduction-desktop="true" className="hidden md:block h-full overflow-x-auto">
           <div
             className="relative mx-auto h-[560px] min-w-[1080px] max-w-[1400px] overflow-hidden"
             style={{
@@ -351,6 +548,7 @@ export function DeductionBoard({
                 </button>
               );
             })}
+            </div>
           </div>
         </div>
 

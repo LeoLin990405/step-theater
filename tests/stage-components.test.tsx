@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AccusationModal } from "../src/components/AccusationModal";
 import { EvidenceLedger } from "../src/components/EvidenceLedger";
 import { InlinePuzzleCard, RedactedDocumentInspector } from "../src/components/InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "../src/components/PlayscriptHistoryDrawer";
+import { StageBackdrop } from "../src/components/StageBackdrop";
+import { StageCurtainLoader } from "../src/components/StageCurtainLoader";
 import { StageShell } from "../src/components/StageShell";
 import { StageViewport } from "../src/components/StageViewport";
 import { SuspectPortrait } from "../src/components/SuspectPortrait";
@@ -338,5 +341,65 @@ describe("Task 9 noir stage polish", () => {
     const markup = renderToStaticMarkup(<StageShell session={session} />);
 
     expect(markup).toContain("Copy Episode Link");
+  });
+});
+
+describe("Task 16 cinematic stage craft", () => {
+  it("renders four distinct theme-aware backdrops with mood lighting", () => {
+    const themes = ["maritime_noir", "gallery_noir", "train_noir", "custom_noir"] as const;
+    const markups = themes.map((theme) =>
+      renderToStaticMarkup(<StageBackdrop theme={theme} mood="storm" />),
+    );
+
+    for (const [index, theme] of themes.entries()) {
+      expect(markups[index]).toContain(`data-backdrop-theme="${theme}"`);
+      expect(markups[index]).toContain('data-backdrop-mood="storm"');
+      expect(markups[index]).toContain("data-stage-motif=");
+    }
+    expect(new Set(markups).size).toBe(4);
+
+    const velvet = renderToStaticMarkup(<StageBackdrop theme="maritime_noir" mood="velvet" />);
+    expect(velvet).not.toBe(markups[0]);
+  });
+
+  it("keeps bespoke stage keyframes behind the reduced-motion preference", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    const motionBlock = css
+      .split("@media (prefers-reduced-motion: no-preference)")[1]
+      ?.split("@media (prefers-reduced-motion: reduce)")[0];
+
+    expect(motionBlock).toContain("@keyframes stage-sweep");
+    expect(motionBlock).toContain("@keyframes stage-snow-drift");
+    expect(motionBlock).toContain("@keyframes stage-radar-sweep");
+  });
+
+  it("renders staged turn and forge loader cues only while active", () => {
+    const turn = renderToStaticMarkup(<StageCurtainLoader mode="turn" active />);
+    const forge = renderToStaticMarkup(<StageCurtainLoader mode="forge" active />);
+
+    expect(turn).toContain('data-curtain-loader="turn"');
+    expect(turn).toContain("Consulting Step 5 Director");
+    expect(turn).toContain("Weighing alibis");
+    expect(turn).toContain("Running Continuity Guard");
+    expect(forge).toContain('data-curtain-loader="forge"');
+    expect(forge).toContain("Drafting cast");
+    expect(forge).toContain("Planting clues");
+    expect(forge).toContain("Wiring contradictions");
+    expect(forge).toContain("Sealing truth ledger");
+    expect(renderToStaticMarkup(<StageCurtainLoader mode="turn" active={false} />)).toBe("");
+  });
+
+  it("integrates the active theme and mood backdrop into the stage viewport", () => {
+    const markup = renderToStaticMarkup(
+      <StageViewport
+        beat={caseView.openingScene}
+        suspects={caseView.suspects}
+        composure={ledger.suspectComposure}
+        theme="gallery_noir"
+      />,
+    );
+
+    expect(markup).toContain('data-backdrop-theme="gallery_noir"');
+    expect(markup).toContain('data-backdrop-mood="storm"');
   });
 });

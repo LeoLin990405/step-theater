@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { CaseTheme, PublicCaseView, StageBeat } from "../lib/schema";
+import { StageBackdrop } from "./StageBackdrop";
 import { SuspectPortrait } from "./SuspectPortrait";
 
 interface StageViewportProps {
@@ -34,6 +35,7 @@ export function StageViewport({
   theme,
 }: StageViewportProps) {
   const activeSuspect = suspects.find((suspect) => suspect.id === beat.speakerId);
+  const stageTheme = theme ?? "custom_noir";
   const [dialogueRevealed, setDialogueRevealed] = useState(false);
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export function StageViewport({
   }, [beat]);
 
   return (
-    <section aria-label="Stage viewport" data-stage-theme={theme} className="border border-stage-line bg-stage-surface">
+    <section aria-label="Stage viewport" data-stage-theme={stageTheme} className="border border-stage-line bg-stage-surface">
       {contradictionFlash && (
         <div
           key={contradictionFlash.contradictionId}
@@ -77,55 +79,7 @@ export function StageViewport({
         data-mood={beat.mood}
         className={`relative isolate min-h-[240px] overflow-hidden bg-gradient-to-br p-5 sm:min-h-[280px] sm:p-6 ${MOOD_CLASSES[beat.mood]}`}
       >
-        <svg
-          viewBox="0 0 900 520"
-          preserveAspectRatio="xMidYMid slice"
-          className="absolute inset-0 -z-10 h-full w-full opacity-70"
-          aria-hidden="true"
-        >
-          <circle cx="720" cy="90" r="220" fill="var(--amber-spot)" opacity=".07" />
-          <circle cx="720" cy="90" r="150" fill="var(--amber-spot)" opacity=".05" />
-          <path d="M0 430Q160 392 320 430T640 430T900 414V520H0Z" fill="var(--stage-ink)" opacity=".72" />
-          {beat.mood === "storm" && (
-            <g stroke="var(--muted-chalk)" strokeOpacity=".16">
-              {Array.from({ length: 18 }, (_, index) => (
-                <path key={index} d={`M${index * 58 - 40} 0l-28 120`} />
-              ))}
-            </g>
-          )}
-          {beat.mood === "velvet" && (
-            <g fill="var(--crimson-seal)" fillOpacity=".1">
-              <path d="M0 0H130C100 160 126 300 70 520H0Z" />
-              <path d="M900 0H770C800 160 774 300 830 520H900Z" />
-            </g>
-          )}
-          {beat.mood === "revelation" && (
-            <g stroke="var(--amber-spot)" strokeOpacity=".28">
-              <circle cx="450" cy="220" r="120" />
-              <circle cx="450" cy="220" r="84" />
-              <path d="M450 70V370M300 220H600" />
-            </g>
-          )}
-          {theme === "train_noir" && (
-            <g data-train-window="true" pointerEvents="none">
-              <rect x="42" y="34" width="816" height="452" rx="30" fill="#0B0F16" fillOpacity=".2" stroke="var(--muted-chalk)" strokeOpacity=".22" strokeWidth="3" />
-              <path d="M450 34V486M42 260H858" stroke="var(--muted-chalk)" strokeOpacity=".16" strokeWidth="3" />
-              <path d="M72 76Q250 52 420 74M492 420Q690 394 826 422" fill="none" stroke="var(--stage-chalk)" strokeOpacity=".08" strokeWidth="8" strokeLinecap="round" />
-              <g className="train-snow-drift" fill="var(--stage-chalk)">
-                <circle cx="126" cy="92" r="2.4" opacity=".5" />
-                <circle cx="208" cy="156" r="1.6" opacity=".35" />
-                <circle cx="318" cy="104" r="2" opacity=".42" />
-                <circle cx="536" cy="138" r="2.2" opacity=".46" />
-                <circle cx="642" cy="82" r="1.5" opacity=".32" />
-                <circle cx="752" cy="172" r="2.5" opacity=".5" />
-                <circle cx="166" cy="342" r="1.8" opacity=".38" />
-                <circle cx="286" cy="398" r="2.3" opacity=".44" />
-                <circle cx="574" cy="356" r="1.7" opacity=".36" />
-                <circle cx="704" cy="306" r="2.1" opacity=".4" />
-              </g>
-            </g>
-          )}
-        </svg>
+        <StageBackdrop key={`${stageTheme}-${beat.mood}`} theme={stageTheme} mood={beat.mood} />
 
         <div className="flex items-start justify-between gap-4">
           <p className="font-mono text-xs text-muted-chalk">{beat.locationLabel}</p>

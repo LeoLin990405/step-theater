@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { PublicCaseView } from "../lib/schema";
+import { StageCurtainLoader } from "./StageCurtainLoader";
 
 const PREMISE_SPARKS = [
   { label: "Orbital Greenhouse", premise: "A missing astronaut aboard an orbital greenhouse." },
@@ -95,6 +96,11 @@ export function EpisodeForgeBar({ onCreated }: { onCreated?: (payload: ForgePayl
           <p id="forge-error" role="alert" className="mt-3 text-sm text-crimson-seal">
             {error}
           </p>
+        )}
+        {loading && (
+          <div className="mt-4">
+            <StageCurtainLoader mode="forge" active />
+          </div>
         )}
         <div className="mt-5 flex justify-end">
           <button

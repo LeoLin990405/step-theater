@@ -109,17 +109,61 @@ body {
   animation: contradiction-flash 280ms cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
 }
 
-@keyframes train-snow-drift {
-  from {
-    transform: translateY(-24px);
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes stage-sweep {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: translateX(-8px);
+    }
+    50% {
+      opacity: 0.9;
+      transform: translateX(8px);
+    }
   }
-  to {
-    transform: translateY(32px);
-  }
-}
 
-.train-snow-drift {
-  animation: train-snow-drift 7s linear infinite;
+  .stage-sweep {
+    animation: stage-sweep 8s ease-in-out infinite;
+  }
+
+  @keyframes stage-snow-drift {
+    from {
+      transform: translateY(-24px);
+    }
+    to {
+      transform: translateY(32px);
+    }
+  }
+
+  .stage-snow-drift,
+  .train-snow-drift {
+    animation: stage-snow-drift 7s linear infinite;
+  }
+
+  @keyframes stage-radar-sweep {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .stage-radar-sweep {
+    transform-box: view-box;
+    transform-origin: 710px 146px;
+    animation: stage-radar-sweep 8s linear infinite;
+  }
+
+  @keyframes stage-rain-drift {
+    from {
+      transform: translateY(-12px);
+    }
+    to {
+      transform: translateY(18px);
+    }
+  }
+
+  .stage-rain-drift {
+    animation: stage-rain-drift 5s linear infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

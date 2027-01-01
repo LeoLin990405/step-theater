@@ -58,10 +58,10 @@
   - `StageBackdrop({ theme: CaseBlueprint["theme"], mood: StageBeat["mood"] })`
   - `StageCurtainLoader({ mode: "turn" | "forge", active: boolean })`
 
-- [ ] **Step 1: Write failing tests verifying `StageBackdrop` renders distinct theme motifs (`data-backdrop-theme`), `StageCurtainLoader` renders staged phase labels when active, and `DeductionBoard` renders both mobile list view and desktop SVG board**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `StageBackdrop.tsx`, `StageCurtainLoader.tsx`, CSS keyframes in `globals.css`, mobile-responsive `DeductionBoard.tsx`, and wire into `StageViewport.tsx`, `StageShell.tsx`, `EpisodeForgeBar.tsx`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests verifying `StageBackdrop` renders distinct theme motifs (`data-backdrop-theme`), `StageCurtainLoader` renders staged phase labels when active, and `DeductionBoard` renders both mobile list view and desktop SVG board**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `StageBackdrop.tsx`, `StageCurtainLoader.tsx`, CSS keyframes in `globals.css`, mobile-responsive `DeductionBoard.tsx`, and wire into `StageViewport.tsx`, `StageShell.tsx`, `EpisodeForgeBar.tsx`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add bespoke noir stage backdrops, theatrical loaders, and mobile deduction board"`
 
 ---

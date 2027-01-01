@@ -8,6 +8,7 @@ import { DirectorInspectorDrawer } from "./DirectorInspectorDrawer";
 import { EvidenceLedger } from "./EvidenceLedger";
 import { InlinePuzzleCard } from "./InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "./PlayscriptHistoryDrawer";
+import { StageCurtainLoader } from "./StageCurtainLoader";
 import { StageViewport } from "./StageViewport";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
@@ -581,19 +582,26 @@ export function StageShell({ session }: { session: StoredSession }) {
       <main className="grid lg:h-[calc(100dvh-74px)] lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
         <section className="flex min-h-0 min-w-0 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-          <StageViewport
-            beat={currentBeat}
-            suspects={caseView.suspects}
-            composure={ledger.suspectComposure}
-            theme={caseView.theme}
-            contradictionFlash={flash}
-            onDismissContradiction={dismissContradiction}
-            targetSuspectId={targetSuspectId}
-            onSelectSuspect={(suspectId) => {
-              setTargetSuspectId(suspectId);
-              actionInputRef.current?.focus();
-            }}
-          />
+          <div className="relative">
+            <StageViewport
+              beat={currentBeat}
+              suspects={caseView.suspects}
+              composure={ledger.suspectComposure}
+              theme={caseView.theme}
+              contradictionFlash={flash}
+              onDismissContradiction={dismissContradiction}
+              targetSuspectId={targetSuspectId}
+              onSelectSuspect={(suspectId) => {
+                setTargetSuspectId(suspectId);
+                actionInputRef.current?.focus();
+              }}
+            />
+            {loading && (
+              <div className="absolute inset-0 z-20 flex items-center justify-center bg-stage-ink/80 p-4">
+                <StageCurtainLoader mode="turn" active />
+              </div>
+            )}
+          </div>
 
           {currentBeat.puzzleTriggered && !ledger.puzzleSolved && (
             <div className="mt-5">

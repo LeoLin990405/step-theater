@@ -133,6 +133,35 @@ describe("Task 10 deduction board", () => {
     expect(getVerifiedContradictionLinks(caseView, baseLedger)).toEqual([]);
   });
 
+  it("renders a stacked mobile board alongside the full desktop SVG canvas", () => {
+    const markup = renderToStaticMarkup(
+      <DeductionBoard
+        open
+        caseView={caseView}
+        ledger={ledger}
+        hypothesisLinks={[{ suspectId: "suspect_voss", clueId: "clue_otdr_spike" }]}
+        onToggleLink={() => undefined}
+        onConfront={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    const mobile = markup.split('data-deduction-mobile="true"')[1]?.split('data-deduction-desktop="true"')[0] ?? "";
+    const desktop = markup.split('data-deduction-desktop="true"')[1] ?? "";
+
+    expect(mobile).toContain("Verified contradictions");
+    expect(mobile).toContain("The relay slip places Voss on Deck 4 at 02:11.");
+    expect(mobile).toContain("Amber hypotheses");
+    expect(mobile).toContain("Confront on stage");
+    expect(mobile).toContain('data-mobile-suspect="suspect_voss"');
+    expect(mobile).toContain('data-mobile-clue="clue_burnt_relay"');
+    expect(mobile).not.toContain("min-w-[1080px]");
+    expect(desktop).toContain("min-w-[1080px]");
+    expect(desktop).toContain('data-link-type="verified"');
+    expect(markup).toContain("md:hidden");
+    expect(markup).toContain("hidden md:block");
+  });
+
   it("opens the board from the stage header", () => {
     const session = createStoredSession(caseView);
     const markup = renderToStaticMarkup(<StageShell session={session} />);
