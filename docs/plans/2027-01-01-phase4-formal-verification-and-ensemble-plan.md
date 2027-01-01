@@ -79,10 +79,10 @@
 - Modify: `src/components/StageViewport.tsx` & `src/components/StageShell.tsx` (render dramatic `interjection` cue beneath main dialogue with mini silhouette; add understated **Act I / Act II / Climax** progression indicator in top bar; wire `SuspectDossierModal`)
 - Test: `tests/continuity-guard.test.ts`, `tests/schema-and-projection.test.ts`, `tests/stage-components.test.tsx`
 
-- [ ] **Step 1: Write failing tests for `interjection` nullable schema parsing, Continuity Guard rejecting self-interjection or unknown suspectId, and `SuspectDossierModal` + `interjection` rendering**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `interjection` in `schema.ts`, `continuity-guard.ts`, `stepfun-prompts.ts`, `mock-director.ts`, build `SuspectDossierModal.tsx`, and wire Act arc + interjections into `StageViewport.tsx` & `StageShell.tsx`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests for `interjection` nullable schema parsing, Continuity Guard rejecting self-interjection or unknown suspectId, and `SuspectDossierModal` + `interjection` rendering**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `interjection` in `schema.ts`, `continuity-guard.ts`, `stepfun-prompts.ts`, `mock-director.ts`, build `SuspectDossierModal.tsx`, and wire Act arc + interjections into `StageViewport.tsx` & `StageShell.tsx`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add ensemble suspect interjections, suspect dossier modal, and dramatic act tracker"`
 
 ---

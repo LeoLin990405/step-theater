@@ -9,9 +9,11 @@ import { StageBackdrop } from "../src/components/StageBackdrop";
 import { StageCurtainLoader } from "../src/components/StageCurtainLoader";
 import { buildStatementChallengePrompt, StageShell } from "../src/components/StageShell";
 import { StageViewport } from "../src/components/StageViewport";
+import { SuspectDossierModal } from "../src/components/SuspectDossierModal";
 import { SuspectPortrait } from "../src/components/SuspectPortrait";
 import { VerdictPlaybill } from "../src/components/VerdictPlaybill";
 import { getFlagshipCase } from "../src/cases";
+import { getActProgression } from "../src/lib/act-progression";
 import { runMockAccusation } from "../src/lib/mock-director";
 import { createInitialLedger, projectPublicCase, type SessionLedger, type StageBeat } from "../src/lib/schema";
 import { createReplaySession, createStoredSession } from "../src/lib/storage";
@@ -414,6 +416,123 @@ describe("Task 16 cinematic stage craft", () => {
 
     expect(markup).toContain('data-backdrop-theme="gallery_noir"');
     expect(markup).toContain('data-backdrop-mood="storm"');
+  });
+});
+
+describe("Task 21 ensemble parlor upgrade", () => {
+  it("renders a dramatic interjection from another suspect beneath the main dialogue", () => {
+    const beat: StageBeat = {
+      ...caseView.openingScene,
+      speakerId: "suspect_voss",
+      speakerName: "Henrik Voss",
+      dialogue: "The lift was quiet all night.",
+      interjection: {
+        suspectId: "suspect_lind",
+        speakerName: "Dr. Clara Lind",
+        line: "Quiet lifts still leave a trace in the relay.",
+      },
+    };
+    const markup = renderToStaticMarkup(
+      <StageViewport beat={beat} suspects={caseView.suspects} composure={ledger.suspectComposure} />,
+    );
+
+    expect(markup).toContain('data-interjection-suspect="suspect_lind"');
+    expect(markup).toContain("Dr. Clara Lind");
+    expect(markup).toContain("Quiet lifts still leave a trace in the relay.");
+    expect(markup.indexOf("data-interjection-suspect")).toBeGreaterThan(markup.indexOf("The lift was quiet all night."));
+  });
+
+  it("renders a suspect dossier with pinned statements, verified contradictions, and amber hypotheses", () => {
+    const dossierLedger: SessionLedger = {
+      ...ledger,
+      statements: [
+        {
+          turn: 2,
+          suspectId: "suspect_voss",
+          speakerName: "Henrik Voss",
+          quote: "I never left the engine room.",
+        },
+      ],
+      verifiedContradictionIds: ["c1_voss_lift"],
+      history: [
+        ...ledger.history,
+        {
+          turn: 2,
+          playerAction: "Present the relay slip",
+          beat: {
+            ...caseView.openingScene,
+            contradictionVerified: {
+              contradictionId: "c1_voss_lift",
+              suspectId: "suspect_voss",
+              clueId: "clue_burnt_relay",
+              explanation: "The relay places Voss on Deck 4.",
+            },
+          },
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(
+      <SuspectDossierModal
+        open
+        caseView={caseView}
+        ledger={dossierLedger}
+        suspectId="suspect_voss"
+        hypothesisLinks={[{ suspectId: "suspect_voss", clueId: "clue_otdr_spike" }]}
+        onAddress={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain('data-suspect-dossier="suspect_voss"');
+    expect(markup).toContain("Suspect dossier");
+    expect(markup).toContain("Chief Engineer");
+    expect(markup).toContain("Public alibi");
+    expect(markup).toContain("I never left the engine room.");
+    expect(markup).toContain("Verified contradictions");
+    expect(markup).toContain("The relay places Voss on Deck 4.");
+    expect(markup).toContain("Amber hypotheses");
+    expect(markup).toContain("OTDR 02:14 Spike");
+    expect(markup).toContain("Address on stage");
+    expect(markup).not.toContain("hiddenTruth");
+  });
+
+  it("computes the dramatic act from deterministic investigation progress", () => {
+    expect(
+      getActProgression({
+        turn: 0,
+        maxTurns: 15,
+        unlockedClueCount: 2,
+        puzzleSolved: false,
+        contradictionCount: 0,
+      }),
+    ).toBe("Act I");
+    expect(
+      getActProgression({
+        turn: 5,
+        maxTurns: 15,
+        unlockedClueCount: 4,
+        puzzleSolved: true,
+        contradictionCount: 1,
+      }),
+    ).toBe("Act II");
+    expect(
+      getActProgression({
+        turn: 12,
+        maxTurns: 15,
+        unlockedClueCount: 5,
+        puzzleSolved: true,
+        contradictionCount: 2,
+      }),
+    ).toBe("Climax");
+  });
+
+  it("shows the act progression in the stage header", () => {
+    const markup = renderToStaticMarkup(<StageShell session={createStoredSession(caseView)} />);
+
+    expect(markup).toContain('data-act-stage="Act I"');
+    expect(markup).toContain("Act I");
+    expect(markup).toContain("Act II");
+    expect(markup).toContain("Climax");
   });
 });
 

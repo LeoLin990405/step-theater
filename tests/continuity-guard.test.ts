@@ -54,6 +54,64 @@ describe("continuity guard", () => {
     );
   });
 
+  it("normalizes a valid ensemble interjection from the blueprint", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_interjection");
+    const result = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        interjection: {
+          suspectId: "suspect_lind",
+          speakerName: "Invented name",
+          line: "Then the relay slipped before the storm arrived.",
+        },
+      }),
+      "Ask Voss about the lift",
+    );
+
+    expect(result.sanitizedBeat.interjection).toEqual({
+      suspectId: "suspect_lind",
+      speakerName: "Dr. Clara Lind",
+      line: "Then the relay slipped before the storm arrived.",
+    });
+    expect(result.violations).not.toEqual(expect.arrayContaining([expect.stringContaining("interjection")]));
+  });
+
+  it("strips self-interjections and unknown interjection suspects with telemetry", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = createInitialLedger(blueprint, "session_bad_interjection");
+    const self = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        interjection: {
+          suspectId: "suspect_voss",
+          speakerName: "Henrik Voss",
+          line: "I can answer for myself.",
+        },
+      }),
+      "Ask Voss about the lift",
+    );
+    const unknown = applyContinuityGuard(
+      blueprint,
+      ledger,
+      rawBeat({
+        interjection: {
+          suspectId: "suspect_ghost",
+          speakerName: "Ghost",
+          line: "You are all wrong.",
+        },
+      }),
+      "Ask Voss about the lift",
+    );
+
+    expect(self.sanitizedBeat.interjection).toBeUndefined();
+    expect(self.violations).toContain("interjection: suspect cannot interject as the current speaker");
+    expect(unknown.sanitizedBeat.interjection).toBeUndefined();
+    expect(unknown.violations).toContain("interjection: unknown suspect suspect_ghost");
+  });
+
   it("never auto-unlocks a locked presented clue or records it in history", () => {
     const blueprint = getFlagshipCase("last-signal-deck-4");
     const ledger = createInitialLedger(blueprint, "session_locked_present");

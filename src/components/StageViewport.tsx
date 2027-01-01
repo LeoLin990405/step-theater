@@ -13,6 +13,7 @@ interface StageViewportProps {
   onDismissContradiction?: () => void;
   targetSuspectId?: string;
   onSelectSuspect?: (suspectId: string) => void;
+  onOpenDossier?: (suspectId: string) => void;
   theme?: CaseTheme;
 }
 
@@ -32,9 +33,13 @@ export function StageViewport({
   onDismissContradiction,
   targetSuspectId,
   onSelectSuspect,
+  onOpenDossier,
   theme,
 }: StageViewportProps) {
   const activeSuspect = suspects.find((suspect) => suspect.id === beat.speakerId);
+  const interjectionSuspect = beat.interjection
+    ? suspects.find((suspect) => suspect.id === beat.interjection?.suspectId)
+    : undefined;
   const stageTheme = theme ?? "custom_noir";
   const [dialogueRevealed, setDialogueRevealed] = useState(false);
 
@@ -127,6 +132,29 @@ export function StageViewport({
               “{beat.dialogue}”
             </p>
           </div>
+          {beat.interjection && interjectionSuspect && (
+            <div
+              data-interjection-suspect={beat.interjection.suspectId}
+              className="mt-5 flex max-w-[66ch] items-start gap-3 border-l border-stage-line pl-4 sm:pl-6"
+            >
+              <div className="w-14 shrink-0">
+                <SuspectPortrait
+                  seed={interjectionSuspect.portraitSeed}
+                  name={interjectionSuspect.name}
+                  composure={composure[interjectionSuspect.id] ?? interjectionSuspect.initialComposure}
+                  size="sm"
+                />
+              </div>
+              <div className="min-w-0 pt-1">
+                <p className="font-sans text-xs font-semibold text-muted-chalk">
+                  {beat.interjection.speakerName} <span className="font-normal italic">interjects</span>
+                </p>
+                <p className="mt-1 font-serif text-base italic leading-relaxed text-stage-chalk/85">
+                  “{beat.interjection.line}”
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -164,11 +192,27 @@ export function StageViewport({
                 </span>
               </button>
               <details className="group mt-2 text-[11px] text-muted-chalk">
-                <summary className="cursor-pointer list-none border-b border-stage-line pb-1 hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot">
+                <summary
+                  onClick={(event) => {
+                    if (onOpenDossier) {
+                      event.preventDefault();
+                      onOpenDossier(suspect.id);
+                    }
+                  }}
+                  className="cursor-pointer list-none border-b border-stage-line pb-1 hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                >
                   Public alibi
                 </summary>
                 <p className="mt-2 leading-relaxed text-stage-chalk/80">{suspect.publicAlibi}</p>
               </details>
+              <button
+                type="button"
+                aria-label={`Open ${suspect.name} dossier`}
+                onClick={() => onOpenDossier?.(suspect.id)}
+                className="mt-2 border border-stage-line px-2 py-1 text-[11px] text-muted-chalk hover:border-amber-spot hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+              >
+                Dossier
+              </button>
             </div>
           );
         })}

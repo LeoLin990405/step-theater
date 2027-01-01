@@ -10,9 +10,11 @@ import { InlinePuzzleCard } from "./InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "./PlayscriptHistoryDrawer";
 import { StageCurtainLoader } from "./StageCurtainLoader";
 import { StageViewport } from "./StageViewport";
+import { SuspectDossierModal } from "./SuspectDossierModal";
 import { VerdictPlaybill } from "./VerdictPlaybill";
 import type { PublicCaseView, SessionLedger, StageBeat } from "../lib/schema";
 import type { TurnTelemetry } from "../lib/director-telemetry";
+import { getActProgression, type DramaticAct } from "../lib/act-progression";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
   createReplaySession,
@@ -103,6 +105,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [sfxEnabled, setSfxEnabled] = useState(false);
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [dossierSuspectId, setDossierSuspectId] = useState<string>();
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whisper, setWhisper] = useState<StagehandHint | null>(null);
@@ -121,6 +124,14 @@ export function StageShell({ session }: { session: StoredSession }) {
   const unreadCount = caseView.clues.filter((clue) => !seenClueIds.includes(clue.id)).length;
   const stagehandHint = getStagehandHint(caseView, ledger);
   const whisperIlluminated = shouldIlluminateWhisper(ledger);
+  const act = getActProgression({
+    turn: ledger.turn,
+    maxTurns: caseView.maxTurns,
+    unlockedClueCount: ledger.unlockedClueIds.length,
+    puzzleSolved: ledger.puzzleSolved,
+    contradictionCount: ledger.verifiedContradictionIds.length,
+  });
+  const acts: DramaticAct[] = ["Act I", "Act II", "Climax"];
 
   useEffect(() => {
     return () => {
@@ -161,6 +172,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setCluePickCue(false);
     setBoardOpen(false);
     setHistoryOpen(false);
+    setDossierSuspectId(undefined);
     setInspectorOpen(false);
     setShortcutsOpen(false);
     setWhisper(null);
@@ -307,6 +319,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   function closeOverlays() {
     setBoardOpen(false);
     setHistoryOpen(false);
+    setDossierSuspectId(undefined);
     setInspectorOpen(false);
     setAccusationOpen(false);
     setMobileLedgerOpen(false);
@@ -479,6 +492,18 @@ export function StageShell({ session }: { session: StoredSession }) {
               <p className="font-mono text-[11px] text-muted-chalk">
                 Turn {String(ledger.turn).padStart(2, "0")} / {caseView.maxTurns}
               </p>
+              <div
+                data-act-stage={act}
+                aria-label={`Dramatic act: ${act}`}
+                className="mt-1 flex items-center gap-2 font-mono text-[10px] text-muted-chalk"
+              >
+                {acts.map((item, index) => (
+                  <span key={item} className="flex items-center gap-2">
+                    {index > 0 && <span aria-hidden="true" className="h-px w-3 bg-stage-line" />}
+                    <span className={item === act ? "text-amber-spot" : ""}>{item}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -624,6 +649,7 @@ export function StageShell({ session }: { session: StoredSession }) {
                 setTargetSuspectId(suspectId);
                 actionInputRef.current?.focus();
               }}
+              onOpenDossier={setDossierSuspectId}
             />
             {loading && (
               <div className="absolute inset-0 z-20 flex items-center justify-center bg-stage-ink/80 p-4">
@@ -797,6 +823,20 @@ export function StageShell({ session }: { session: StoredSession }) {
           </div>
         </div>
       )}
+
+      <SuspectDossierModal
+        open={Boolean(dossierSuspectId)}
+        caseView={caseView}
+        ledger={ledger}
+        suspectId={dossierSuspectId}
+        hypothesisLinks={hypothesisLinks}
+        onAddress={(suspectId) => {
+          setTargetSuspectId(suspectId);
+          setDossierSuspectId(undefined);
+          window.setTimeout(() => actionInputRef.current?.focus(), 0);
+        }}
+        onClose={() => setDossierSuspectId(undefined)}
+      />
 
       <DeductionBoard
         open={boardOpen}

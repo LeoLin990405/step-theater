@@ -130,6 +130,7 @@ describe("typed case schema and public projection", () => {
       speakerName: "Henrik Voss",
       dialogue: "I never left the engine room.",
       recordedStatement: null,
+      interjection: null,
       unlockedClueIds: [],
       puzzleTriggered: false,
       contradictionVerified: null,
@@ -145,6 +146,7 @@ describe("typed case schema and public projection", () => {
     });
 
     expect(parsed.recordedStatement).toBeUndefined();
+    expect(parsed.interjection).toBeUndefined();
     expect(parsed.contradictionVerified).toBeUndefined();
     expect(parsed.choices[0]?.targetSuspectId).toBeUndefined();
     expect(parsed.choices[0]?.suggestedClueId).toBeUndefined();
@@ -159,6 +161,7 @@ describe("typed case schema and public projection", () => {
     ).items.properties;
     for (const property of [
       properties.recordedStatement,
+      properties.interjection,
       properties.contradictionVerified,
       choiceProperties.targetSuspectId,
       choiceProperties.suggestedClueId,
@@ -167,6 +170,38 @@ describe("typed case schema and public projection", () => {
       expect(property?.anyOf?.[1]).toEqual({ type: "null" });
       expect(property?.anyOf?.[0]).not.toHaveProperty("anyOf");
     }
+  });
+
+  it("validates nullable ensemble interjections and exposes them in the strict JSON Schema", () => {
+    const interjection = {
+      suspectId: "suspect_lind",
+      speakerName: "Dr. Clara Lind",
+      line: "If the lift moved, the log must have moved with it.",
+    };
+    const parsed = StageBeatSchema.parse({
+      ...getFlagshipCase("last-signal-deck-4").openingScene,
+      interjection,
+    });
+
+    expect(parsed.interjection).toEqual(interjection);
+    expect(
+      StageBeatSchema.parse({ ...getFlagshipCase("last-signal-deck-4").openingScene, interjection: null })
+        .interjection,
+    ).toBeUndefined();
+    expect(() =>
+      StageBeatSchema.parse({
+        ...getFlagshipCase("last-signal-deck-4").openingScene,
+        interjection: { ...interjection, line: "x".repeat(221) },
+      }),
+    ).toThrow();
+
+    const properties = STAGE_BEAT_JSON_SCHEMA.properties as Record<
+      string,
+      { anyOf?: Array<Record<string, unknown>> }
+    >;
+    expect(properties.interjection?.anyOf).toHaveLength(2);
+    expect(properties.interjection?.anyOf?.[1]).toEqual({ type: "null" });
+    expect(STAGE_BEAT_JSON_SCHEMA.required).toContain("interjection");
   });
 
   it("does not print the Velvet Auction switch solution in the puzzle prompt", () => {

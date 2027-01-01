@@ -129,6 +129,18 @@ describe("Step 5 prompt craft", () => {
     expect(new Set(voiceLines).size).toBe(3);
   });
 
+  it("teaches Step 5 to use crisp ensemble interjections without exposing secrets", () => {
+    const content = buildTurnMessages(blueprint, createInitialLedger(blueprint, "session_interjection_prompt"), {
+      action: "Question the room",
+    })[0]?.content ?? "";
+
+    expect(content).toContain("ENSEMBLE_INTERJECTION");
+    expect(content).toContain("another suspect");
+    expect(content).toContain("one sentence");
+    expect(content).toContain("220 characters");
+    expect(content).toContain("Never reveal hiddenTruth");
+  });
+
   it("pins forged episodes to custom_noir and supports all three puzzle kinds", () => {
     const content = buildForgeMessages("A missing astronaut aboard an orbital greenhouse.")[0]?.content ?? "";
 

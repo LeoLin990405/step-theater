@@ -86,6 +86,12 @@ const ContradictionVerifiedSchema = z.object({
   explanation: z.string().trim().min(1).max(600),
 });
 
+const InterjectionSchema = z.object({
+  suspectId: idSchema,
+  speakerName: z.string().trim().min(1).max(80),
+  line: z.string().trim().min(1).max(220),
+});
+
 export const StageBeatSchema = z.object({
   mood: MoodSchema,
   locationLabel: z.string().trim().min(1).max(160),
@@ -93,6 +99,7 @@ export const StageBeatSchema = z.object({
   speakerId: idSchema,
   speakerName: z.string().trim().min(1).max(80),
   dialogue: z.string().trim().min(1).max(480),
+  interjection: optionalNullable(InterjectionSchema),
   recordedStatement: optionalNullable(RecordedStatementSchema),
   unlockedClueIds: z.array(idSchema).max(20),
   puzzleTriggered: z.boolean(),
@@ -312,8 +319,9 @@ export type StageBeatChoice = Omit<
 };
 export type StageBeat = Omit<
   StageBeatInferred,
-  "recordedStatement" | "contradictionVerified" | "choices"
+  "interjection" | "recordedStatement" | "contradictionVerified" | "choices"
 > & {
+  interjection?: NonNullable<StageBeatInferred["interjection"]>;
   recordedStatement?: NonNullable<StageBeatInferred["recordedStatement"]>;
   contradictionVerified?: NonNullable<StageBeatInferred["contradictionVerified"]>;
   choices: StageBeatChoice[];

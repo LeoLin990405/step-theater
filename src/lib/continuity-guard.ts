@@ -87,6 +87,19 @@ export function applyContinuityGuard(
       ? "Narrator"
       : (suspectById.get(sanitizedBeat.speakerId)?.name ?? "Narrator");
 
+  const interjection = sanitizedBeat.interjection;
+  if (interjection) {
+    if (!suspectIds.has(interjection.suspectId)) {
+      violations.push(`interjection: unknown suspect ${interjection.suspectId}`);
+      sanitizedBeat.interjection = undefined;
+    } else if (interjection.suspectId === sanitizedBeat.speakerId) {
+      violations.push("interjection: suspect cannot interject as the current speaker");
+      sanitizedBeat.interjection = undefined;
+    } else {
+      interjection.speakerName = suspectById.get(interjection.suspectId)?.name ?? "Suspect";
+    }
+  }
+
   const rawContradiction = sanitizedBeat.contradictionVerified;
   if (rawContradiction) {
     const contradictions = blueprint.hiddenTruth.keyContradictions;

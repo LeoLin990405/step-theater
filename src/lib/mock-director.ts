@@ -39,6 +39,12 @@ export function runMockTurn(
     ledger.unlockedClueIds.find((clueId) => clueId !== input.presentedClueId) ??
     blueprint.clues.find((clue) => clue.startsUnlocked)?.id;
   const hasStatement = ledger.statements.some((statement) => statement.suspectId === suspect.id);
+  const sharpComposureDrop = Boolean(contradiction) || (ledger.turn > 0 && ledger.turn % 3 === 0);
+  const composureDelta = sharpComposureDrop ? -25 : -5;
+  const interjectionSuspect = ledger.turn % 2 === 0 ? nextSuspect : finalSuspect;
+  const interjectionLine = contradiction
+    ? "That relay was silent a moment ago. Silence is not the same as proof."
+    : "You are all speaking carefully now. That is usually when the room knows something.";
 
   return {
     mood: contradiction ? "revelation" : "tension",
@@ -51,6 +57,15 @@ export function runMockTurn(
     dialogue: contradiction
       ? `That should not be possible. ${suspect.publicAlibi}`
       : suspect.publicAlibi,
+    ...(sharpComposureDrop
+      ? {
+          interjection: {
+            suspectId: interjectionSuspect.id,
+            speakerName: interjectionSuspect.name,
+            line: interjectionLine,
+          },
+        }
+      : {}),
     ...(!hasStatement
       ? { recordedStatement: { suspectId: suspect.id, quote: suspect.publicAlibi } }
       : {}),
@@ -69,7 +84,7 @@ export function runMockTurn(
           },
         }
       : {}),
-    composureDeltas: [{ suspectId: suspect.id, delta: contradiction ? -25 : -5 }],
+    composureDeltas: [{ suspectId: suspect.id, delta: composureDelta }],
     choices: [
       {
         id: `mock_ask_${nextSuspect.id}`,

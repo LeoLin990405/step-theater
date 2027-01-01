@@ -18,6 +18,25 @@ describe("deterministic mock director", () => {
       suspectId: "suspect_voss",
       clueId: "clue_burnt_relay",
     });
+    expect(beat.interjection).toMatchObject({
+      suspectId: "suspect_lind",
+      speakerName: "Dr. Clara Lind",
+    });
+    expect(beat.interjection?.suspectId).not.toBe(beat.speakerId);
+    expect(beat.interjection?.line.length).toBeLessThanOrEqual(220);
+  });
+
+  it("emits an ensemble interjection when composure drops sharply", () => {
+    const blueprint = getFlagshipCase("last-signal-deck-4");
+    const ledger = { ...createInitialLedger(blueprint, "mock_sharp_drop"), turn: 3 };
+    const beat = runMockTurn(blueprint, ledger, {
+      action: "Press Voss on the rewritten log",
+      targetSuspectId: "suspect_voss",
+    });
+
+    expect(beat.composureDeltas).toEqual([{ suspectId: "suspect_voss", delta: -25 }]);
+    expect(beat.interjection).toBeDefined();
+    expect(beat.interjection?.suspectId).not.toBe("suspect_voss");
   });
 
   it("does not fire a false contradiction for an unrelated clue", () => {
