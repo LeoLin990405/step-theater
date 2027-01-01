@@ -79,10 +79,10 @@
   - `EvidenceLedger` optional prop `onChallengeStatement?: (statement: SessionLedger["statements"][number]) => void`
   - `StageAudio.setAmbientTheme(theme: CaseBlueprint["theme"]): void`
 
-- [ ] **Step 1: Write failing tests in `tests/stage-components.test.tsx` (clicking "Challenge statement" invokes callback with exact suspectId + quote) and `tests/stage-audio.test.ts` (Review Focus #5: ambient tone stays silent when disabled, starts on enable, cleans up on mute/dispose)**
-- [ ] **Step 2: Run `pnpm test` to verify failure**
-- [ ] **Step 3: Implement `onChallengeStatement` in `EvidenceLedger.tsx` + `StageShell.tsx` and ambient room-tone engine in `stage-audio.ts`**
-- [ ] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Write failing tests in `tests/stage-components.test.tsx` (clicking "Challenge statement" invokes callback with exact suspectId + quote) and `tests/stage-audio.test.ts` (Review Focus #5: ambient tone stays silent when disabled, starts on enable, cleans up on mute/dispose)**
+- [x] **Step 2: Run `pnpm test` to verify failure**
+- [x] **Step 3: Implement `onChallengeStatement` in `EvidenceLedger.tsx` + `StageShell.tsx` and ambient room-tone engine in `stage-audio.ts`**
+- [x] **Step 4: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat: add statement challenge cross-exam loop and procedural noir ambient audio"`
 
 ---

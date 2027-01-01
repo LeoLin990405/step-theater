@@ -1,5 +1,8 @@
+import type { CaseBlueprint } from "./schema";
+
 export interface StageAudio {
   setEnabled(enabled: boolean): void;
+  setAmbientTheme(theme: CaseBlueprint["theme"]): void;
   playClueSlip(): void;
   playContradictionStinger(): void;
   playPuzzleUnlock(): void;
@@ -13,6 +16,62 @@ export function prefersReducedMotion(): boolean {
 }
 
 type AudioContextConstructor = new () => AudioContext;
+type AmbientTheme = CaseBlueprint["theme"];
+
+type AmbientProfile = {
+  filterType: BiquadFilterType;
+  filterFrequency: number;
+  filterQ: number;
+  humFrequency: number;
+  volume: number;
+  noiseGain: number;
+  humGain: number;
+};
+
+const AMBIENT_PROFILES: Record<AmbientTheme, AmbientProfile> = {
+  maritime_noir: {
+    filterType: "lowpass",
+    filterFrequency: 520,
+    filterQ: 0.7,
+    humFrequency: 55,
+    volume: 0.018,
+    noiseGain: 0.8,
+    humGain: 0.22,
+  },
+  gallery_noir: {
+    filterType: "bandpass",
+    filterFrequency: 760,
+    filterQ: 0.45,
+    humFrequency: 73.42,
+    volume: 0.012,
+    noiseGain: 0.55,
+    humGain: 0.12,
+  },
+  train_noir: {
+    filterType: "lowpass",
+    filterFrequency: 180,
+    filterQ: 0.9,
+    humFrequency: 41.2,
+    volume: 0.024,
+    noiseGain: 0.95,
+    humGain: 0.3,
+  },
+  custom_noir: {
+    filterType: "bandpass",
+    filterFrequency: 430,
+    filterQ: 0.6,
+    humFrequency: 65.41,
+    volume: 0.014,
+    noiseGain: 0.65,
+    humGain: 0.16,
+  },
+};
+
+type AmbientBed = {
+  master: GainNode;
+  sources: AudioScheduledSourceNode[];
+  nodes: AudioNode[];
+};
 
 function audioContextConstructor(): AudioContextConstructor | undefined {
   if (typeof window === "undefined") return undefined;
@@ -24,6 +83,8 @@ function audioContextConstructor(): AudioContextConstructor | undefined {
 export function createStageAudio(): StageAudio {
   let context: AudioContext | null = null;
   let enabled = false;
+  let ambientTheme: AmbientTheme | undefined;
+  let ambient: AmbientBed | null = null;
 
   function getContext(): AudioContext | null {
     if (!enabled || prefersReducedMotion()) return null;
@@ -34,6 +95,64 @@ export function createStageAudio(): StageAudio {
       void context.resume();
     }
     return context;
+  }
+
+  function stopAmbient() {
+    const bed = ambient;
+    if (!bed) return;
+    ambient = null;
+    const now = context?.currentTime ?? 0;
+    bed.master.gain.cancelScheduledValues(now);
+    bed.master.gain.setValueAtTime(0.0001, now);
+    for (const source of bed.sources) {
+      source.stop(now);
+      source.disconnect();
+    }
+    for (const node of bed.nodes) node.disconnect();
+  }
+
+  function startAmbient() {
+    if (!enabled || !ambientTheme || ambient) return;
+    const audio = getContext();
+    if (!audio) return;
+    const profile = AMBIENT_PROFILES[ambientTheme];
+    const master = audio.createGain();
+    master.gain.setValueAtTime(0.0001, audio.currentTime);
+    master.connect(audio.destination);
+
+    const frameCount = Math.max(1, Math.floor(audio.sampleRate * 3));
+    const buffer = audio.createBuffer(1, frameCount, audio.sampleRate);
+    const channel = buffer.getChannelData(0);
+    for (let index = 0; index < frameCount; index += 1) {
+      channel[index] = Math.random() * 2 - 1;
+    }
+
+    const noiseSource = audio.createBufferSource();
+    noiseSource.buffer = buffer;
+    noiseSource.loop = true;
+    const filter = audio.createBiquadFilter();
+    filter.type = profile.filterType;
+    filter.frequency.value = profile.filterFrequency;
+    filter.Q.value = profile.filterQ;
+    const noiseGain = audio.createGain();
+    noiseGain.gain.value = profile.noiseGain;
+    noiseSource.connect(filter).connect(noiseGain).connect(master);
+
+    const hum = audio.createOscillator();
+    hum.type = "sine";
+    hum.frequency.value = profile.humFrequency;
+    const humGain = audio.createGain();
+    humGain.gain.value = profile.humGain;
+    hum.connect(humGain).connect(master);
+
+    master.gain.exponentialRampToValueAtTime(profile.volume, audio.currentTime + 0.8);
+    noiseSource.start();
+    hum.start();
+    ambient = {
+      master,
+      sources: [noiseSource, hum],
+      nodes: [noiseSource, filter, noiseGain, hum, humGain, master],
+    };
   }
 
   function tone(
@@ -82,10 +201,23 @@ export function createStageAudio(): StageAudio {
 
   return {
     setEnabled(nextEnabled) {
-      enabled = nextEnabled;
-      if (!enabled && context?.state === "running") {
-        void context.suspend();
+      if (enabled === nextEnabled) {
+        if (nextEnabled) startAmbient();
+        return;
       }
+      enabled = nextEnabled;
+      if (enabled) {
+        startAmbient();
+      } else {
+        stopAmbient();
+        if (context?.state === "running") void context.suspend();
+      }
+    },
+    setAmbientTheme(theme) {
+      if (ambientTheme === theme && ambient) return;
+      ambientTheme = theme;
+      stopAmbient();
+      startAmbient();
     },
     playClueSlip() {
       noise(0.09, 1800, 0.035);
@@ -107,6 +239,7 @@ export function createStageAudio(): StageAudio {
     },
     dispose() {
       enabled = false;
+      stopAmbient();
       if (context && context.state !== "closed") {
         void context.close();
       }

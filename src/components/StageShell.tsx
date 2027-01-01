@@ -56,6 +56,10 @@ function mergeClues(current: PublicClue[], incoming: PublicClue[]): PublicClue[]
   return [...new Map([...current, ...incoming].map((clue) => [clue.id, clue])).values()];
 }
 
+export function buildStatementChallengePrompt(statement: SessionLedger["statements"][number]): string {
+  return `On Turn ${String(statement.turn).padStart(2, "0")} you stated: "${statement.quote}" — reconcile that with the evidence.`;
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tagName = target.tagName.toLowerCase();
@@ -88,6 +92,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [action, setAction] = useState("");
   const [targetSuspectId, setTargetSuspectId] = useState<string | undefined>();
   const [selectedClueId, setSelectedClueId] = useState<string | undefined>();
+  const [cluePickCue, setCluePickCue] = useState(false);
   const [hypothesisLinks, setHypothesisLinks] = useState<HypothesisLink[]>(
     session.hypothesisLinks ?? [],
   );
@@ -125,6 +130,10 @@ export function StageShell({ session }: { session: StoredSession }) {
   }, []);
 
   useEffect(() => {
+    audioRef.current?.setAmbientTheme(caseView.theme);
+  }, [caseView.theme]);
+
+  useEffect(() => {
     let active = true;
     fetch("/api/health", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error("health"))))
@@ -149,6 +158,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setAction("");
     setTargetSuspectId(undefined);
     setSelectedClueId(undefined);
+    setCluePickCue(false);
     setBoardOpen(false);
     setHistoryOpen(false);
     setInspectorOpen(false);
@@ -199,6 +209,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setSfxEnabled(next);
     const audio = audioRef.current ?? createStageAudio();
     audioRef.current = audio;
+    if (next) audio.setAmbientTheme(caseView.theme);
     audio.setEnabled(next);
     if (next) audio.playClueSlip();
   }
@@ -269,6 +280,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       setAction("");
       setTargetSuspectId(undefined);
       setSelectedClueId(undefined);
+      setCluePickCue(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The director did not answer. Try again.");
       setErrorRetryable(Boolean((caught as Error & { retryable?: boolean }).retryable));
@@ -288,6 +300,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setAction(choice.label);
     setTargetSuspectId(choice.targetSuspectId);
     if (choice.suggestedClueId) setSelectedClueId(choice.suggestedClueId);
+    setCluePickCue(false);
     actionInputRef.current?.focus();
   }
 
@@ -351,6 +364,21 @@ export function StageShell({ session }: { session: StoredSession }) {
     ensureAudio()?.playClueSlip();
   }
 
+  function handleSelectClue(clueId: string) {
+    setSelectedClueId(clueId);
+    setCluePickCue(false);
+    if (mobileLedgerOpen) window.setTimeout(() => actionInputRef.current?.focus(), 0);
+  }
+
+  function handleChallengeStatement(statement: SessionLedger["statements"][number]) {
+    setTargetSuspectId(statement.suspectId);
+    setSelectedClueId(undefined);
+    setAction(buildStatementChallengePrompt(statement));
+    setCluePickCue(true);
+    setMobileLedgerOpen(false);
+    window.setTimeout(() => actionInputRef.current?.focus(), 0);
+  }
+
   function handleConfront(suspectId: string, clueId: string) {
     const suspect = caseView.suspects.find((candidate) => candidate.id === suspectId);
     const clue = caseView.clues.find((candidate) => candidate.id === clueId);
@@ -358,6 +386,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setTargetSuspectId(suspectId);
     setSelectedClueId(clueId);
     setAction(`Confront ${suspect.name} with ${clue.title}.`);
+    setCluePickCue(false);
     setBoardOpen(false);
     window.setTimeout(() => actionInputRef.current?.focus(), 0);
   }
@@ -673,7 +702,12 @@ export function StageShell({ session }: { session: StoredSession }) {
               <button
                 type="button"
                 onClick={openMobileLedger}
-                className="border border-amber-spot bg-stage-surface px-3 py-2 text-sm text-stage-chalk hover:bg-amber-spot/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot lg:hidden"
+                data-clue-pick-cue={cluePickCue || undefined}
+                className={`border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot lg:hidden ${
+                  cluePickCue
+                    ? "border-amber-spot bg-amber-spot/15 text-amber-spot"
+                    : "border-amber-spot bg-stage-surface text-stage-chalk hover:bg-amber-spot/10"
+                }`}
               >
                 Evidence · {caseView.clues.length}
                 {unreadCount > 0 ? ` · ${unreadCount} new` : ""}
@@ -688,6 +722,11 @@ export function StageShell({ session }: { session: StoredSession }) {
                 </button>
               )}
             </div>
+            {cluePickCue && (
+              <p role="status" className="mt-3 text-sm text-amber-spot">
+                Challenge ready — pick an ivory clue from the Evidence ledger.
+              </p>
+            )}
             <textarea
               ref={actionInputRef}
               value={action}
@@ -716,7 +755,9 @@ export function StageShell({ session }: { session: StoredSession }) {
             caseView={caseView}
             ledger={ledger}
             selectedClueId={selectedClueId}
-            onSelectClue={setSelectedClueId}
+            onSelectClue={handleSelectClue}
+            onChallengeStatement={handleChallengeStatement}
+            highlightClues={cluePickCue}
           />
         </aside>
       </main>
@@ -746,9 +787,11 @@ export function StageShell({ session }: { session: StoredSession }) {
                 ledger={ledger}
                 selectedClueId={selectedClueId}
                 onSelectClue={(clueId) => {
-                  setSelectedClueId(clueId);
+                  handleSelectClue(clueId);
                   setMobileLedgerOpen(false);
                 }}
+                onChallengeStatement={handleChallengeStatement}
+                highlightClues={cluePickCue}
               />
             </div>
           </div>

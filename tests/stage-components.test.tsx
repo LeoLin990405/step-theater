@@ -2,18 +2,18 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AccusationModal } from "../src/components/AccusationModal";
-import { EvidenceLedger } from "../src/components/EvidenceLedger";
+import { ChallengeStatementButton, EvidenceLedger } from "../src/components/EvidenceLedger";
 import { InlinePuzzleCard, RedactedDocumentInspector } from "../src/components/InlinePuzzleCard";
 import { PlayscriptHistoryDrawer } from "../src/components/PlayscriptHistoryDrawer";
 import { StageBackdrop } from "../src/components/StageBackdrop";
 import { StageCurtainLoader } from "../src/components/StageCurtainLoader";
-import { StageShell } from "../src/components/StageShell";
+import { buildStatementChallengePrompt, StageShell } from "../src/components/StageShell";
 import { StageViewport } from "../src/components/StageViewport";
 import { SuspectPortrait } from "../src/components/SuspectPortrait";
 import { VerdictPlaybill } from "../src/components/VerdictPlaybill";
 import { getFlagshipCase } from "../src/cases";
 import { runMockAccusation } from "../src/lib/mock-director";
-import { createInitialLedger, projectPublicCase, type StageBeat } from "../src/lib/schema";
+import { createInitialLedger, projectPublicCase, type SessionLedger, type StageBeat } from "../src/lib/schema";
 import { createReplaySession, createStoredSession } from "../src/lib/storage";
 import { formatVerdictScorecard, renderVerdictPlaybillSvg } from "../src/lib/verdict-scorecard";
 
@@ -414,5 +414,46 @@ describe("Task 16 cinematic stage craft", () => {
 
     expect(markup).toContain('data-backdrop-theme="gallery_noir"');
     expect(markup).toContain('data-backdrop-mood="storm"');
+  });
+});
+
+describe("Task 17 statement challenge loop", () => {
+  const statement: SessionLedger["statements"][number] = {
+    turn: 4,
+    suspectId: "suspect_voss",
+    speakerName: "Henrik Voss",
+    quote: "I never left the engine room after half past one.",
+  };
+
+  it("renders a challenge action for pinned statements and cues an ivory clue pick", () => {
+    const markup = renderToStaticMarkup(
+      <EvidenceLedger
+        caseView={caseView}
+        ledger={{ ...ledger, statements: [statement] }}
+        selectedClueId={undefined}
+        onSelectClue={() => undefined}
+        onChallengeStatement={() => undefined}
+        highlightClues
+      />,
+    );
+
+    expect(markup).toContain("Challenge statement");
+    expect(markup).toContain(statement.quote);
+    expect(markup).toContain("Pick an ivory clue");
+  });
+
+  it("passes the exact pinned statement to the challenge callback", () => {
+    const onChallenge = vi.fn();
+    const button = ChallengeStatementButton({ statement, onChallenge });
+
+    button.props.onClick();
+
+    expect(onChallenge).toHaveBeenCalledWith(statement);
+  });
+
+  it("builds the canonical turn-addressed reconciliation prompt", () => {
+    expect(buildStatementChallengePrompt(statement)).toBe(
+      'On Turn 04 you stated: "I never left the engine room after half past one." — reconcile that with the evidence.',
+    );
   });
 });

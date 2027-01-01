@@ -1,14 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PublicCaseView, SessionLedger } from "../lib/schema";
+
+type SessionStatement = SessionLedger["statements"][number];
 
 interface EvidenceLedgerProps {
   caseView: PublicCaseView;
   ledger: SessionLedger;
   selectedClueId?: string;
   onSelectClue: (clueId: string) => void;
+  onChallengeStatement?: (statement: SessionStatement) => void;
+  highlightClues?: boolean;
   unreadCount?: number;
+}
+
+export function ChallengeStatementButton({
+  statement,
+  onChallenge,
+}: {
+  statement: SessionStatement;
+  onChallenge: (statement: SessionStatement) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChallenge(statement)}
+      className="border border-amber-spot/70 px-3 py-2 text-sm text-amber-spot hover:bg-amber-spot/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+    >
+      Challenge statement
+    </button>
+  );
 }
 
 export function EvidenceLedger({
@@ -16,9 +38,15 @@ export function EvidenceLedger({
   ledger,
   selectedClueId,
   onSelectClue,
+  onChallengeStatement,
+  highlightClues = false,
   unreadCount = 0,
 }: EvidenceLedgerProps) {
   const [tab, setTab] = useState<"clues" | "statements">("clues");
+
+  useEffect(() => {
+    if (highlightClues) setTab("clues");
+  }, [highlightClues]);
   const verified = ledger.history.flatMap((entry) =>
     entry.beat.contradictionVerified ? [entry.beat.contradictionVerified] : [],
   );
@@ -41,9 +69,10 @@ export function EvidenceLedger({
           role="tab"
           aria-selected={tab === "clues"}
           onClick={() => setTab("clues")}
+          data-clue-pick-cue={highlightClues || undefined}
           className={`border-b-2 px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-spot ${
             tab === "clues" ? "border-amber-spot text-stage-chalk" : "border-transparent text-muted-chalk"
-          }`}
+          } ${highlightClues ? "bg-amber-spot/10 text-amber-spot" : ""}`}
         >
           Clues ({caseView.clues.length})
         </button>
@@ -60,56 +89,64 @@ export function EvidenceLedger({
         </button>
       </div>
 
+      {highlightClues && (
+        <p role="status" className="border-b border-amber-spot/30 bg-amber-spot/5 px-4 py-3 text-sm text-amber-spot sm:px-5">
+          Pick an ivory clue to present with your challenge.
+        </p>
+      )}
+
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-        {tab === "clues" ? (
-          <div className="space-y-4">
-            {caseView.clues.map((clue, index) => {
-              const selected = selectedClueId === clue.id;
-              return (
-                <button
-                  key={clue.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onSelectClue(clue.id)}
-                  className={`clue-slip group block w-full border p-4 text-left transition-[box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-spot ${
-                    selected
-                      ? "border-amber-spot shadow-[0_0_0_2px_var(--amber-spot),0_14px_28px_rgba(0,0,0,.28)]"
-                      : "border-dossier-ink/25 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(0,0,0,.24)]"
-                  }`}
-                  style={{ transform: selected ? undefined : `rotate(${index % 2 === 0 ? -0.35 : 0.3}deg)` }}
-                >
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="font-serif text-xl leading-tight text-dossier-ink">{clue.title}</span>
-                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-dossier-ink/40" aria-hidden="true" />
-                  </span>
-                  <span className="mt-3 block text-sm leading-relaxed text-dossier-ink/85">{clue.summary}</span>
-                  <span className="mt-4 block font-mono text-[11px] text-dossier-ink/60">{clue.location}</span>
-                  <span className="mt-3 block text-xs font-semibold text-dossier-ink">
-                    {selected ? "Ready to present" : "Select to present"}
-                  </span>
-                </button>
-              );
-            })}
-            {caseView.clues.length === 0 && (
-              <p className="text-sm text-muted-chalk">No clues have been uncovered yet.</p>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {ledger.statements.map((statement, index) => (
-              <div key={`${statement.turn}-${statement.suspectId}-${index}`} className="border-l border-stage-line pl-4">
-                <div className="flex items-center justify-between gap-3 text-xs text-muted-chalk">
-                  <span>{statement.speakerName}</span>
-                  <span className="font-mono">Turn {String(statement.turn).padStart(2, "0")}</span>
-                </div>
-                <p className="mt-2 font-serif text-lg leading-relaxed text-stage-chalk">“{statement.quote}”</p>
+        <div hidden={tab !== "clues"} className="space-y-4">
+          {caseView.clues.map((clue, index) => {
+            const selected = selectedClueId === clue.id;
+            return (
+              <button
+                key={clue.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSelectClue(clue.id)}
+                className={`clue-slip group block w-full border p-4 text-left transition-[box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-spot ${
+                  selected
+                    ? "border-amber-spot shadow-[0_0_0_2px_var(--amber-spot),0_14px_28px_rgba(0,0,0,.28)]"
+                    : "border-dossier-ink/25 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(0,0,0,.24)]"
+                }`}
+                style={{ transform: selected ? undefined : `rotate(${index % 2 === 0 ? -0.35 : 0.3}deg)` }}
+              >
+                <span className="flex items-start justify-between gap-3">
+                  <span className="font-serif text-xl leading-tight text-dossier-ink">{clue.title}</span>
+                  <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-dossier-ink/40" aria-hidden="true" />
+                </span>
+                <span className="mt-3 block text-sm leading-relaxed text-dossier-ink/85">{clue.summary}</span>
+                <span className="mt-4 block font-mono text-[11px] text-dossier-ink/60">{clue.location}</span>
+                <span className="mt-3 block text-xs font-semibold text-dossier-ink">
+                  {selected ? "Ready to present" : "Select to present"}
+                </span>
+              </button>
+            );
+          })}
+          {caseView.clues.length === 0 && (
+            <p className="text-sm text-muted-chalk">No clues have been uncovered yet.</p>
+          )}
+        </div>
+        <div hidden={tab !== "statements"} className="space-y-4">
+          {ledger.statements.map((statement, index) => (
+            <div key={`${statement.turn}-${statement.suspectId}-${index}`} className="border-l border-stage-line pl-4">
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-chalk">
+                <span>{statement.speakerName}</span>
+                <span className="font-mono">Turn {String(statement.turn).padStart(2, "0")}</span>
               </div>
-            ))}
-            {ledger.statements.length === 0 && (
-              <p className="text-sm text-muted-chalk">No suspect statements have been pinned yet.</p>
-            )}
-          </div>
-        )}
+              <p className="mt-2 font-serif text-lg leading-relaxed text-stage-chalk">“{statement.quote}”</p>
+              {onChallengeStatement && (
+                <div className="mt-3">
+                  <ChallengeStatementButton statement={statement} onChallenge={onChallengeStatement} />
+                </div>
+              )}
+            </div>
+          ))}
+          {ledger.statements.length === 0 && (
+            <p className="text-sm text-muted-chalk">No suspect statements have been pinned yet.</p>
+          )}
+        </div>
       </div>
 
       <div className="border-t border-stage-line bg-stage-surface p-4 sm:p-5">
