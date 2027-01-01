@@ -5,6 +5,12 @@ export interface StagehandHint {
   whisper: string;
 }
 
+export function isPuzzleAvailable(caseView: PublicCaseView, ledger: SessionLedger): boolean {
+  if (ledger.puzzleSolved || ledger.verdict) return false;
+  if (!ledger.unlockedClueIds.includes(caseView.puzzle.hintClueId)) return false;
+  return ledger.turn >= 2 || ledger.history.some((entry) => entry.beat.puzzleTriggered);
+}
+
 export function getStagehandHint(caseView: PublicCaseView, ledger: SessionLedger): StagehandHint {
   if (ledger.verdict) {
     return {
@@ -32,14 +38,8 @@ export function getStagehandHint(caseView: PublicCaseView, ledger: SessionLedger
     };
   }
 
-  const latestBeat = ledger.history.at(-1)?.beat;
   const hintClue = caseView.clues.find((clue) => clue.id === caseView.puzzle.hintClueId);
-  if (
-    !ledger.puzzleSolved &&
-    hintClue &&
-    ledger.unlockedClueIds.includes(hintClue.id) &&
-    (latestBeat?.puzzleTriggered || ledger.turn >= 2)
-  ) {
+  if (hintClue && isPuzzleAvailable(caseView, ledger)) {
     return {
       title: "A mechanism waits",
       whisper: `The ${caseView.puzzle.title} is ready. Re-read “${hintClue.title}”; its answer is printed in the evidence, not guessed.`,

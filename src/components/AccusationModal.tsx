@@ -1,38 +1,43 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { PublicCaseView } from "../lib/schema";
 import type { AccusationInput } from "../lib/stepfun-prompts";
+import { useModalFocus } from "../lib/use-modal-focus";
 
 interface AccusationModalProps {
   open: boolean;
   caseView: PublicCaseView;
+  disabled?: boolean;
   onClose: () => void;
   onSubmit: (accusation: AccusationInput) => Promise<void>;
 }
 
-export function AccusationModal({ open, caseView, onClose, onSubmit }: AccusationModalProps) {
+export function AccusationModal({
+  open,
+  caseView,
+  disabled = false,
+  onClose,
+  onSubmit,
+}: AccusationModalProps) {
   const [suspectId, setSuspectId] = useState(caseView.suspects[0]?.id ?? "");
   const [clueIds, setClueIds] = useState<string[]>([]);
   const [motive, setMotive] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !loading) onClose();
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, loading, onClose]);
+  useModalFocus(open, dialogRef, onClose, {
+    disabled: loading || disabled,
+    initialFocusRef: closeRef,
+  });
 
   if (!open) return null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading || disabled) return;
     if (!suspectId || motive.trim().length === 0) {
       setError("Choose a suspect and state the motive.");
       return;
@@ -51,6 +56,8 @@ export function AccusationModal({ open, caseView, onClose, onSubmit }: Accusatio
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-stage-ink/85 p-4" role="presentation">
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="accusation-title"
@@ -152,7 +159,7 @@ export function AccusationModal({ open, caseView, onClose, onSubmit }: Accusatio
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || disabled}
               className="bg-crimson-seal px-5 py-2 text-sm font-medium text-stage-chalk disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
             >
               {loading ? "Grading..." : "Make accusation"}

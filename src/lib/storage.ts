@@ -154,17 +154,30 @@ export function saveSession(session: StoredSession, storage?: SessionStorage): b
   }
 }
 
+function safeRemoveItem(target: SessionStorage, key: string): void {
+  try {
+    target.removeItem(key);
+  } catch {
+    // Ignore cleanup errors on restricted/full storage backends.
+  }
+}
+
 export function loadSession(sessionId: string, storage?: SessionStorage): StoredSession | null {
   const target = resolveStorage(storage);
   if (!target) return null;
   const key = sessionKey(sessionId);
-  const raw = target.getItem(key);
+  let raw: string | null;
+  try {
+    raw = target.getItem(key);
+  } catch {
+    return null;
+  }
   if (!raw) return null;
 
   try {
     const parsed = StoredSessionSchema.parse(JSON.parse(raw));
     if (parsed.sessionId !== sessionId || parsed.ledger.sessionId !== sessionId) {
-      target.removeItem(key);
+      safeRemoveItem(target, key);
       return null;
     }
     return {
@@ -172,24 +185,35 @@ export function loadSession(sessionId: string, storage?: SessionStorage): Stored
       hypothesisLinks: sanitizeHypothesisLinks(parsed.hypothesisLinks, parsed.caseView, parsed.ledger),
     } as StoredSession;
   } catch {
-    target.removeItem(key);
+    safeRemoveItem(target, key);
     return null;
   }
 }
 
 export function clearSession(sessionId: string, storage?: SessionStorage): void {
-  resolveStorage(storage)?.removeItem(sessionKey(sessionId));
+  const target = resolveStorage(storage);
+  if (target) safeRemoveItem(target, sessionKey(sessionId));
 }
 
 export function findResumableSession(caseId: string, storage?: SessionStorage): StoredSession | null {
   const target = resolveStorage(storage);
   if (!target) return null;
+
+  const keys: string[] = [];
+  try {
+    const count = target.length;
+    for (let index = 0; index < count; index += 1) {
+      const key = target.key(index);
+      if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
+    }
+  } catch {
+    return null;
+  }
+
   const sessions: StoredSession[] = [];
-  for (let index = 0; index < target.length; index += 1) {
-    const key = target.key(index);
-    if (!key?.startsWith(STORAGE_PREFIX)) continue;
+  for (const key of keys) {
     const session = loadSession(key.slice(STORAGE_PREFIX.length), target);
-    if (session?.caseView.id === caseId && !session.ledger.verdict && session.ledger.turn < session.caseView.maxTurns) {
+    if (session?.caseView.id === caseId && !session.ledger.verdict) {
       sessions.push(session);
     }
   }

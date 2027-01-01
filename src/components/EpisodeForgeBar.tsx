@@ -15,13 +15,20 @@ interface ForgePayload {
   caseToken: string;
 }
 
-export function EpisodeForgeBar({ onCreated }: { onCreated?: (payload: ForgePayload) => void }) {
+export function EpisodeForgeBar({
+  onCreated,
+  disabled = false,
+}: {
+  onCreated?: (payload: ForgePayload) => void;
+  disabled?: boolean;
+}) {
   const [premise, setPremise] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (disabled || loading) return;
     const cleaned = premise.trim();
     if (cleaned.length < 10 || cleaned.length > 240) {
       setError("Use a premise between 10 and 240 characters.");
@@ -110,8 +117,8 @@ export function EpisodeForgeBar({ onCreated }: { onCreated?: (payload: ForgePayl
         <div className="mt-5 flex justify-end">
           <button
             type="submit"
-            disabled={loading}
-            className="bg-amber-spot px-5 py-2.5 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+            disabled={loading || disabled}
+            className="bg-amber-spot px-5 py-2.5 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
           >
             {loading ? "Compiling episode..." : "Forge episode"}
           </button>

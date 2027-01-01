@@ -27,7 +27,13 @@ import {
   type StoredSession,
 } from "../lib/storage";
 import type { AccusationInput } from "../lib/stepfun-prompts";
-import { getStagehandHint, shouldIlluminateWhisper, type StagehandHint } from "../lib/stagehand-hint";
+import {
+  getStagehandHint,
+  isPuzzleAvailable,
+  shouldIlluminateWhisper,
+  type StagehandHint,
+} from "../lib/stagehand-hint";
+import { useModalFocus } from "../lib/use-modal-focus";
 
 type PublicClue = PublicCaseView["clues"][number];
 
@@ -69,7 +75,20 @@ function mergeClues(current: PublicClue[], incoming: PublicClue[]): PublicClue[]
 }
 
 export function buildStatementChallengePrompt(statement: SessionLedger["statements"][number]): string {
-  return `On Turn ${String(statement.turn).padStart(2, "0")} you stated: "${statement.quote}" — reconcile that with the evidence.`;
+  const prefix = `On Turn ${String(statement.turn).padStart(2, "0")} you stated: "`;
+  const suffix = `" — reconcile that with the evidence.`;
+  const maxQuoteLength = Math.max(0, 500 - prefix.length - suffix.length);
+  let quote = statement.quote;
+  if (quote.length > maxQuoteLength) {
+    let trimmed = "";
+    const budget = Math.max(0, maxQuoteLength - 1);
+    for (const ch of Array.from(quote)) {
+      if (trimmed.length + ch.length > budget) break;
+      trimmed += ch;
+    }
+    quote = `${trimmed.trimEnd()}…`;
+  }
+  return `${prefix}${quote}${suffix}`;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -110,8 +129,10 @@ export function StageShell({ session }: { session: StoredSession }) {
   );
   const [boardOpen, setBoardOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorRetryable, setErrorRetryable] = useState(false);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [sfxEnabled, setSfxEnabled] = useState(false);
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -122,6 +143,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [telemetry, setTelemetry] = useState<TurnTelemetry[]>(session.directorTelemetry ?? []);
   const [turnLog, setTurnLog] = useState<DirectorTurnTelemetryEntry[]>(session.turnLog ?? []);
   const [runtime, setRuntime] = useState<{ engine: "mock" | "step5"; model: string }>();
+  const [engineUnavailable, setEngineUnavailable] = useState(false);
   const [mobileLedgerOpen, setMobileLedgerOpen] = useState(false);
   const [linkCopyMessage, setLinkCopyMessage] = useState<string | null>(null);
   const [flash, setFlash] = useState<StageBeat["contradictionVerified"] | null>(null);
@@ -129,6 +151,27 @@ export function StageShell({ session }: { session: StoredSession }) {
   const audioRef = useRef<StageAudio | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const actionInputRef = useRef<HTMLTextAreaElement>(null);
+  const mobileLedgerRef = useRef<HTMLDivElement>(null);
+  const pendingMutationRef = useRef(false);
+  const operationSeqRef = useRef(0);
+  const sessionIdRef = useRef(session.sessionId);
+  const ledgerRef = useRef(ledger);
+  const pendingSnapshotRef = useRef<StoredSession | null>(null);
+
+  ledgerRef.current = ledger;
+  sessionIdRef.current = session.sessionId;
+
+  const busy = loading || mutating;
+  const turnLimitReached = ledger.turn >= caseView.maxTurns;
+  const puzzleVisible = isPuzzleAvailable(caseView, ledger);
+  const hasOpenOverlay =
+    boardOpen ||
+    historyOpen ||
+    Boolean(dossierSuspectId) ||
+    inspectorOpen ||
+    accusationOpen ||
+    mobileLedgerOpen ||
+    shortcutsOpen;
 
   const currentBeat = ledger.history.at(-1)?.beat ?? caseView.openingScene;
   const selectedClue = caseView.clues.find((clue) => clue.id === selectedClueId);
@@ -161,8 +204,10 @@ export function StageShell({ session }: { session: StoredSession }) {
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error("health"))))
       .then((data: { mode: "live" | "mock"; model: string; configured: boolean }) => {
         if (!active) return;
+        const unavailable = data.mode === "live" && !data.configured;
+        setEngineUnavailable(unavailable);
         setRuntime({
-          engine: data.mode === "mock" || !data.configured ? "mock" : "step5",
+          engine: data.mode === "mock" ? "mock" : "step5",
           model: data.model,
         });
       })
@@ -171,6 +216,8 @@ export function StageShell({ session }: { session: StoredSession }) {
       active = false;
     };
   }, []);
+
+  useModalFocus(mobileLedgerOpen, mobileLedgerRef, () => setMobileLedgerOpen(false));
 
   useEffect(() => {
     setCaseView(session.caseView);
@@ -194,6 +241,11 @@ export function StageShell({ session }: { session: StoredSession }) {
     setLinkCopyMessage(null);
     setFlash(null);
     setError(null);
+    setSaveWarning(null);
+    pendingSnapshotRef.current = null;
+    pendingMutationRef.current = false;
+    setMutating(false);
+    operationSeqRef.current += 1;
   }, [
     session.sessionId,
     session.caseView,
@@ -209,8 +261,8 @@ export function StageShell({ session }: { session: StoredSession }) {
     nextHypothesisLinks = hypothesisLinks,
     nextTelemetry = telemetry,
     nextTurnLog = turnLog,
-  ) {
-    saveSession({
+  ): boolean {
+    const snapshot: StoredSession = {
       version: 1,
       sessionId: session.sessionId,
       caseView: nextCaseView,
@@ -220,7 +272,27 @@ export function StageShell({ session }: { session: StoredSession }) {
       directorTelemetry: nextTelemetry,
       turnLog: nextTurnLog,
       updatedAt: Date.now(),
-    });
+    };
+    const saved = saveSession(snapshot);
+    if (saved) {
+      pendingSnapshotRef.current = null;
+      setSaveWarning(null);
+    } else {
+      pendingSnapshotRef.current = snapshot;
+      setSaveWarning(
+        "Progress could not be saved to browser storage. Your current stage remains in memory — free storage space and retry saving.",
+      );
+    }
+    return saved;
+  }
+
+  function retryPersist() {
+    const snapshot = pendingSnapshotRef.current;
+    if (!snapshot) return;
+    if (saveSession({ ...snapshot, updatedAt: Date.now() })) {
+      pendingSnapshotRef.current = null;
+      setSaveWarning(null);
+    }
   }
 
   function ensureAudio(): StageAudio | null {
@@ -254,7 +326,9 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   async function submitAction() {
-    if (loading || ledger.verdict) return;
+    if (pendingMutationRef.current || loading || ledgerRef.current.verdict || turnLimitReached || engineUnavailable) {
+      return;
+    }
     const cleaned = action.trim();
     if (!cleaned) {
       setError("Enter a question, instruction, or confrontation.");
@@ -262,7 +336,11 @@ export function StageShell({ session }: { session: StoredSession }) {
       return;
     }
 
+    const requestSessionId = session.sessionId;
+    const seq = ++operationSeqRef.current;
+    pendingMutationRef.current = true;
     dismissContradiction();
+    setMutating(true);
     setLoading(true);
     setError(null);
     setErrorRetryable(false);
@@ -274,7 +352,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         body: JSON.stringify({
           caseId: caseView.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
-          ledger,
+          ledger: ledgerRef.current,
           action: cleaned,
           targetSuspectId,
           presentedClueId: selectedClueId,
@@ -282,6 +360,13 @@ export function StageShell({ session }: { session: StoredSession }) {
       });
       if (!response.ok) throw await responseError(response);
       const data = (await response.json()) as TurnResponse;
+      if (
+        seq !== operationSeqRef.current ||
+        sessionIdRef.current !== requestSessionId ||
+        Boolean(ledgerRef.current.verdict)
+      ) {
+        return;
+      }
       const nextCaseView = { ...caseView, clues: mergeClues(caseView.clues, data.clues) };
       const telemetryEntry: TurnTelemetry = {
         turn: data.nextLedger.turn,
@@ -294,6 +379,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       };
       const nextTelemetry = [...telemetry, telemetryEntry];
       const nextTurnLog = [...turnLog, buildDirectorTurnLogEntry(telemetryEntry)];
+      ledgerRef.current = data.nextLedger;
       setCaseView(nextCaseView);
       setLedger(data.nextLedger);
       setTelemetry(nextTelemetry);
@@ -309,14 +395,21 @@ export function StageShell({ session }: { session: StoredSession }) {
       setSelectedClueId(undefined);
       setCluePickCue(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The director did not answer. Try again.");
-      setErrorRetryable(Boolean((caught as Error & { retryable?: boolean }).retryable));
+      if (seq === operationSeqRef.current && sessionIdRef.current === requestSessionId) {
+        setError(caught instanceof Error ? caught.message : "The director did not answer. Try again.");
+        setErrorRetryable(Boolean((caught as Error & { retryable?: boolean }).retryable));
+      }
     } finally {
-      setLoading(false);
+      if (seq === operationSeqRef.current) {
+        pendingMutationRef.current = false;
+        setMutating(false);
+        setLoading(false);
+      }
     }
   }
 
   function handleActionKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void submitAction();
@@ -344,7 +437,17 @@ export function StageShell({ session }: { session: StoredSession }) {
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.repeat
+      ) {
+        return;
+      }
       if (isTypingTarget(event.target)) return;
 
       if (event.key === "Escape") {
@@ -352,6 +455,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         closeOverlays();
         return;
       }
+      if (hasOpenOverlay) return;
       if (event.key === "?") {
         event.preventDefault();
         setShortcutsOpen((open) => !open);
@@ -383,7 +487,7 @@ export function StageShell({ session }: { session: StoredSession }) {
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [currentBeat, ledger.verdict, sfxEnabled]);
+  }, [currentBeat, ledger.verdict, sfxEnabled, hasOpenOverlay]);
 
   function handleToggleLink(suspectId: string, clueId: string) {
     const nextLinks = toggleHypothesisLink(hypothesisLinks, suspectId, clueId);
@@ -420,58 +524,105 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   async function solvePuzzle(attempt: string): Promise<{ solved: boolean; message: string }> {
-    const response = await fetch("/api/puzzle/solve", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        caseId: caseView.id,
-        ...(session.caseToken ? { caseToken: session.caseToken } : {}),
-        ledger,
-        attempt,
-      }),
-    });
-    if (!response.ok) throw await responseError(response);
-    const data = (await response.json()) as PuzzleResponse;
-    if (data.solved) {
-      const unlockedClueIds = [
-        ...new Set([...ledger.unlockedClueIds, ...(data.unlockedClue ? [data.unlockedClue.id] : [])]),
-      ];
-      const nextLedger = { ...ledger, puzzleSolved: true, unlockedClueIds };
-      const nextCaseView = {
-        ...caseView,
-        clues: data.unlockedClue ? mergeClues(caseView.clues, [data.unlockedClue]) : caseView.clues,
-      };
-      setLedger(nextLedger);
-      setCaseView(nextCaseView);
-      persist(nextLedger, nextCaseView);
-      ensureAudio()?.playPuzzleUnlock();
+    if (pendingMutationRef.current || ledgerRef.current.verdict) {
+      return { solved: false, message: "Wait for the current action to finish." };
     }
-    return { solved: data.solved, message: data.message };
+    const requestSessionId = session.sessionId;
+    const seq = ++operationSeqRef.current;
+    pendingMutationRef.current = true;
+    setMutating(true);
+    try {
+      const response = await fetch("/api/puzzle/solve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          caseId: caseView.id,
+          ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+          ledger: ledgerRef.current,
+          attempt,
+        }),
+      });
+      if (!response.ok) throw await responseError(response);
+      const data = (await response.json()) as PuzzleResponse;
+      if (
+        seq !== operationSeqRef.current ||
+        sessionIdRef.current !== requestSessionId ||
+        Boolean(ledgerRef.current.verdict)
+      ) {
+        return { solved: false, message: "The stage moved on before the mechanism answered." };
+      }
+      if (data.solved) {
+        const baseLedger = ledgerRef.current;
+        const unlockedClueIds = [
+          ...new Set([...baseLedger.unlockedClueIds, ...(data.unlockedClue ? [data.unlockedClue.id] : [])]),
+        ];
+        const nextLedger = { ...baseLedger, puzzleSolved: true, unlockedClueIds };
+        const nextCaseView = {
+          ...caseView,
+          clues: data.unlockedClue ? mergeClues(caseView.clues, [data.unlockedClue]) : caseView.clues,
+        };
+        ledgerRef.current = nextLedger;
+        setLedger(nextLedger);
+        setCaseView(nextCaseView);
+        persist(nextLedger, nextCaseView);
+        ensureAudio()?.playPuzzleUnlock();
+      }
+      return { solved: data.solved, message: data.message };
+    } finally {
+      if (seq === operationSeqRef.current) {
+        pendingMutationRef.current = false;
+        setMutating(false);
+      }
+    }
   }
 
   async function submitAccusation(accusation: AccusationInput) {
-    const response = await fetch("/api/director/accuse", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        caseId: caseView.id,
-        ...(session.caseToken ? { caseToken: session.caseToken } : {}),
-        ledger,
-        ...accusation,
-      }),
-    });
-    if (!response.ok) throw await responseError(response);
-    const data = (await response.json()) as AccusationResponse;
-    const nextLedger = { ...ledger, verdict: data.verdict };
-    setLedger(nextLedger);
-    persist(nextLedger);
-    setAccusationOpen(false);
-    ensureAudio()?.playVerdictCurtain(data.verdict.outcome === "solved");
+    if (pendingMutationRef.current || ledgerRef.current.verdict || engineUnavailable) return;
+    const requestSessionId = session.sessionId;
+    const seq = ++operationSeqRef.current;
+    pendingMutationRef.current = true;
+    setMutating(true);
+    try {
+      const response = await fetch("/api/director/accuse", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          caseId: caseView.id,
+          ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+          ledger: ledgerRef.current,
+          ...accusation,
+        }),
+      });
+      if (!response.ok) throw await responseError(response);
+      const data = (await response.json()) as AccusationResponse;
+      if (seq !== operationSeqRef.current || sessionIdRef.current !== requestSessionId) {
+        return;
+      }
+      const nextLedger = { ...ledgerRef.current, verdict: data.verdict };
+      ledgerRef.current = nextLedger;
+      setLedger(nextLedger);
+      persist(nextLedger);
+      setAccusationOpen(false);
+      ensureAudio()?.playVerdictCurtain(data.verdict.outcome === "solved");
+    } finally {
+      if (seq === operationSeqRef.current) {
+        pendingMutationRef.current = false;
+        setMutating(false);
+      }
+    }
   }
 
   function replay() {
+    if (pendingMutationRef.current) return;
     const fresh = createReplaySession(caseView, session.caseToken);
-    if (saveSession(fresh)) router.push(`/play/${fresh.sessionId}`);
+    if (saveSession(fresh)) {
+      router.push(`/play/${fresh.sessionId}`);
+    } else {
+      pendingSnapshotRef.current = fresh;
+      setSaveWarning(
+        "Could not save a fresh replay session to browser storage. Free storage space and try again.",
+      );
+    }
   }
 
   async function copyEpisodeLink() {
@@ -491,8 +642,8 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   return (
-    <div className="min-h-screen bg-stage-ink text-stage-chalk lg:h-screen lg:overflow-hidden">
-      <header className="border-b border-stage-line bg-stage-surface">
+    <div className="min-h-screen bg-stage-ink text-stage-chalk lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden">
+      <header className="shrink-0 border-b border-stage-line bg-stage-surface">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -573,7 +724,7 @@ export function StageShell({ session }: { session: StoredSession }) {
             <button
               type="button"
               onClick={() => setAccusationOpen(true)}
-              disabled={Boolean(ledger.verdict)}
+              disabled={busy || Boolean(ledger.verdict) || engineUnavailable}
               className="border border-crimson-seal px-3 py-1.5 text-sm text-stage-chalk hover:bg-crimson-seal/15 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
             >
               Accuse
@@ -598,6 +749,29 @@ export function StageShell({ session }: { session: StoredSession }) {
           </div>
         </div>
       </header>
+
+      {engineUnavailable && (
+        <div role="alert" className="shrink-0 border-b border-crimson-seal/50 bg-crimson-seal/15 px-4 py-2.5 text-sm text-stage-chalk sm:px-6">
+          Live Step 5 engine is not configured (`STEPFUN_API_KEY` missing). Configure the key or set `STEP_THEATER_ALLOW_MOCK=1` for Offline Demo.
+        </div>
+      )}
+
+      {saveWarning && (
+        <div
+          role="alert"
+          data-save-warning="true"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-amber-spot/50 bg-amber-spot/10 px-4 py-2.5 text-sm text-stage-chalk sm:px-6"
+        >
+          <span>{saveWarning}</span>
+          <button
+            type="button"
+            onClick={retryPersist}
+            className="border border-amber-spot px-3 py-1 text-xs font-medium text-amber-spot hover:bg-amber-spot/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+          >
+            Retry save
+          </button>
+        </div>
+      )}
 
       {whisper && (
         <div role="status" className="flex items-start justify-between gap-4 border-b border-amber-spot/30 bg-amber-spot/5 px-4 py-3 sm:px-6">
@@ -648,7 +822,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         </div>
       )}
 
-      <main className="grid lg:h-[calc(100dvh-74px)] lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
+      <main className="grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
         <section className="flex min-h-0 min-w-0 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="relative">
@@ -673,9 +847,9 @@ export function StageShell({ session }: { session: StoredSession }) {
             )}
           </div>
 
-          {currentBeat.puzzleTriggered && !ledger.puzzleSolved && (
+          {puzzleVisible && (
             <div className="mt-5">
-              <InlinePuzzleCard puzzle={caseView.puzzle} onSolve={solvePuzzle} />
+              <InlinePuzzleCard puzzle={caseView.puzzle} disabled={busy} onSolve={solvePuzzle} />
             </div>
           )}
 
@@ -779,11 +953,15 @@ export function StageShell({ session }: { session: StoredSession }) {
               className="mt-3 w-full resize-y border border-stage-line bg-stage-surface px-4 py-3 text-base text-stage-chalk placeholder:text-muted-chalk/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
             />
             <div className="mt-3 flex items-center justify-between gap-3">
-              <span className="font-mono text-[11px] text-muted-chalk">{action.length}/500</span>
+              <span className="font-mono text-[11px] text-muted-chalk">
+                {turnLimitReached && !ledger.verdict
+                  ? "Turn limit reached — make your final accusation."
+                  : `${action.length}/500`}
+              </span>
               <button
                 type="submit"
-                disabled={loading || Boolean(ledger.verdict)}
-                className="bg-amber-spot px-5 py-2.5 text-sm font-medium text-stage-ink disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                disabled={busy || Boolean(ledger.verdict) || turnLimitReached || engineUnavailable}
+                className="bg-amber-spot px-5 py-2.5 text-sm font-medium text-stage-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
               >
                 {loading ? "Directing..." : "Act"}
               </button>
@@ -806,6 +984,8 @@ export function StageShell({ session }: { session: StoredSession }) {
       {mobileLedgerOpen && (
         <div className="fixed inset-0 z-40 flex items-end bg-stage-ink/80 lg:hidden" role="presentation" onClick={() => setMobileLedgerOpen(false)}>
           <div
+            ref={mobileLedgerRef}
+            tabIndex={-1}
             className="h-[78dvh] w-full border-t border-stage-line bg-stage-ink"
             role="dialog"
             aria-modal="true"
@@ -883,6 +1063,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       <AccusationModal
         open={accusationOpen}
         caseView={caseView}
+        disabled={busy || engineUnavailable}
         onClose={() => setAccusationOpen(false)}
         onSubmit={submitAccusation}
       />

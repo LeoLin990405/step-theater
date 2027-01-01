@@ -28,24 +28,29 @@ export default function SharedEpisodePage() {
     }
     const token = caseToken;
 
+    const controller = new AbortController();
+
     async function openSharedCase() {
       try {
         const response = await fetch("/api/cases/from-token", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ caseToken: token }),
+          signal: controller.signal,
         });
         const payload = (await response.json()) as SharedCaseResponse;
+        if (!active) return;
         if (!response.ok || !payload.caseView) {
           throw new Error(payload.message ?? "The shared episode could not be opened.");
         }
         const session = createStoredSession(payload.caseView, token);
+        if (!active) return;
         if (!saveSession(session)) {
           throw new Error("Browser storage is unavailable. Enable local storage to play this episode.");
         }
         if (active) router.replace(`/play/${session.sessionId}`);
       } catch (caught) {
-        if (active) {
+        if (active && !(caught instanceof Error && caught.name === "AbortError")) {
           setError(caught instanceof Error ? caught.message : "The shared episode could not be opened.");
         }
       }
@@ -54,6 +59,7 @@ export default function SharedEpisodePage() {
     void openSharedCase();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [router]);
 

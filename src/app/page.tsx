@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { EngineBadge } from "../components/EngineBadge";
+import { EngineBadge, type EngineAvailability } from "../components/EngineBadge";
 import { EpisodeForgeBar } from "../components/EpisodeForgeBar";
 import { JudgeGuideModal } from "../components/JudgeGuideModal";
 import { TheaterMarquee } from "../components/TheaterMarquee";
@@ -20,7 +20,10 @@ export default function HomePage() {
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [engineAvailability, setEngineAvailability] = useState<EngineAvailability>("checking");
   const closeGuide = useCallback(() => setGuideOpen(false), []);
+  const handleEngineChange = useCallback((next: EngineAvailability) => setEngineAvailability(next), []);
+  const engineUnavailable = engineAvailability === "unavailable";
 
   useEffect(() => {
     let active = true;
@@ -97,7 +100,7 @@ export default function HomePage() {
             >
               How to play
             </button>
-            <EngineBadge />
+            <EngineBadge onAvailabilityChange={handleEngineChange} />
             {FORMAL_PROOF_SUMMARY.report.overallPass && (
               <span
                 data-formal-verified-pill="true"
@@ -128,6 +131,12 @@ export default function HomePage() {
           </p>
         </section>
 
+        {engineUnavailable && (
+          <div role="alert" className="mb-6 border border-crimson-seal/60 bg-crimson-seal/10 px-4 py-3 text-sm text-stage-chalk">
+            Live Step 5 engine is not configured (`STEPFUN_API_KEY` missing). Configure the key or set `STEP_THEATER_ALLOW_MOCK=1` for Offline Demo.
+          </div>
+        )}
+
         {error && (
           <div role="alert" className="mb-6 border border-crimson-seal bg-crimson-seal/10 px-4 py-3 text-sm text-stage-chalk">
             {error}
@@ -144,7 +153,7 @@ export default function HomePage() {
         />
 
         <div className="mt-10">
-          <EpisodeForgeBar onCreated={handleForged} />
+          <EpisodeForgeBar onCreated={handleForged} disabled={engineUnavailable} />
         </div>
       </div>
       <JudgeGuideModal open={guideOpen} onClose={closeGuide} />

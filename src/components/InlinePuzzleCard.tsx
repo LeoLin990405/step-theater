@@ -6,6 +6,7 @@ import type { PublicCaseView } from "../lib/schema";
 interface InlinePuzzleCardProps {
   puzzle: PublicCaseView["puzzle"];
   solved?: boolean;
+  disabled?: boolean;
   onSolve: (attempt: string) => Promise<{ solved: boolean; message: string }>;
 }
 
@@ -28,17 +29,24 @@ export function RedactedDocumentInspector({
   return (
     <div
       data-redacted-document="true"
+      data-uv-active={uvOn ? "true" : "false"}
       className={`border p-4 transition-colors sm:p-5 ${
         uvOn
-          ? "border-amber-spot bg-[#202019] shadow-[0_0_28px_rgba(229,169,59,.14)]"
-          : "border-dossier-ink/25 bg-dossier-paper"
+          ? "border-amber-spot bg-[#202019] text-[#F2ECE0] shadow-[0_0_28px_rgba(229,169,59,.14)]"
+          : "border-dossier-ink/25 bg-dossier-paper text-dossier-ink"
       }`}
       aria-labelledby={titleId}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-dossier-ink/20 pb-3">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 border-b pb-3 ${
+          uvOn ? "border-amber-spot/35" : "border-dossier-ink/20"
+        }`}
+      >
         <div>
-          <p className="font-mono text-[11px] text-dossier-ink/55">Diplomatic manifest · restricted</p>
-          <h3 id={titleId} className="mt-1 font-serif text-xl text-dossier-ink">
+          <p className={`font-mono text-[11px] ${uvOn ? "text-[#F5C563]" : "text-dossier-ink/55"}`}>
+            Diplomatic manifest · restricted
+          </p>
+          <h3 id={titleId} className={`mt-1 font-serif text-xl ${uvOn ? "text-[#F2ECE0]" : "text-dossier-ink"}`}>
             Blacked-out carriage record
           </h3>
         </div>
@@ -59,15 +67,15 @@ export function RedactedDocumentInspector({
       <div className="mt-4 space-y-3">
         {lines.map((line, index) => (
           <div key={line.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-1">
-            <span className="pt-0.5 font-mono text-[11px] text-dossier-ink/45">
+            <span className={`pt-0.5 font-mono text-[11px] ${uvOn ? "text-[#D9CEB8]" : "text-dossier-ink/45"}`}>
               {String(index + 1).padStart(2, "0")}
             </span>
-            <p className="text-sm leading-relaxed text-dossier-ink/80">{line.text}</p>
-            <div className="col-start-2 min-h-6 border-b border-dossier-ink/15 pb-1">
+            <p className={`text-sm leading-relaxed ${uvOn ? "text-[#EAE4D7]" : "text-dossier-ink/80"}`}>{line.text}</p>
+            <div className={`col-start-2 min-h-6 border-b pb-1 ${uvOn ? "border-amber-spot/30" : "border-dossier-ink/15"}`}>
               {uvOn ? (
                 <span
                   data-uv-stamp={line.id}
-                  className="inline-block -rotate-1 border border-amber-spot/70 bg-amber-spot/10 px-2 py-0.5 font-mono text-xs font-medium tracking-[0.12em] text-dossier-ink"
+                  className="inline-block -rotate-1 border border-amber-spot bg-[#2E2A1B] px-2 py-0.5 font-mono text-xs font-medium tracking-[0.12em] text-[#F5C563]"
                 >
                   {line.hiddenStamp}
                 </span>
@@ -78,11 +86,18 @@ export function RedactedDocumentInspector({
           </div>
         ))}
         {lines.length === 0 && (
-          <p className="text-sm text-dossier-ink/70">The manifest page is blank except for four redaction bars.</p>
+          <p className={`text-sm ${uvOn ? "text-[#EAE4D7]" : "text-dossier-ink/70"}`}>
+            The manifest page is blank except for four redaction bars.
+          </p>
         )}
       </div>
 
-      <p role="status" className="mt-4 border-l-2 border-amber-spot pl-3 text-xs leading-relaxed text-dossier-ink/70">
+      <p
+        role="status"
+        className={`mt-4 border-l-2 border-amber-spot pl-3 text-xs leading-relaxed ${
+          uvOn ? "text-[#EAE4D7]" : "text-dossier-ink/70"
+        }`}
+      >
         {uvOn
           ? "Ultraviolet traces surface beneath the ink. Read the carriage and time stamps in order."
           : "The redactions remain opaque. Switch on the UV lamp to inspect the invisible ink."}
@@ -91,7 +106,7 @@ export function RedactedDocumentInspector({
   );
 }
 
-export function InlinePuzzleCard({ puzzle, solved = false, onSolve }: InlinePuzzleCardProps) {
+export function InlinePuzzleCard({ puzzle, solved = false, disabled = false, onSolve }: InlinePuzzleCardProps) {
   const [code, setCode] = useState("");
   const [breakers, setBreakers] = useState([false, false, false]);
   const [uvOn, setUvOn] = useState(false);
@@ -102,6 +117,7 @@ export function InlinePuzzleCard({ puzzle, solved = false, onSolve }: InlinePuzz
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading || disabled) return;
     const attempt =
       puzzle.kind === "code_lock"
         ? code.trim()
@@ -194,7 +210,7 @@ export function InlinePuzzleCard({ puzzle, solved = false, onSolve }: InlinePuzz
           {error && <p role="alert" className="mt-3 text-sm text-crimson-seal">{error}</p>}
           <button
             type="submit"
-            disabled={loading || (requiresCode && code.length !== 4)}
+            disabled={loading || disabled || (requiresCode && code.length !== 4)}
             className="mt-4 bg-amber-spot px-4 py-2 text-sm font-medium text-stage-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
           >
             {loading
