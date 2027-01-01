@@ -1,6 +1,6 @@
 # Step Theater — Feasible Solution Space
 
-This specification covers the deterministic safety-critical core exercised by Wave 9: accusation scoring, Continuity Guard state transitions, public projection, and sealed custom-case tokens. It is intentionally narrower than the product specification in `docs/SPEC.md`.
+This specification covers the deterministic safety-critical core exercised by Wave 9: accusation scoring, Continuity Guard state transitions, public projection, sealed custom-case tokens, and deterministic narrative secret redaction. It is intentionally narrower than the product specification in `docs/SPEC.md`.
 
 ## Hard Invariants
 
@@ -18,6 +18,7 @@ This specification covers the deterministic safety-critical core exercised by Wa
 | H10 | Turn number never exceeds `maxTurns`; sealed verdict states admit a clean replay transition rather than a deadlock. | TLC `InvTurnBounds` with deadlock checking enabled |
 | H11 | Public projection never contains `hiddenTruth`, suspect secrets/motives, clue contradiction metadata, puzzle solution, or locked clue summaries. | TLC `InvSecretIsolation`; live Hypothesis fuzzing |
 | H12 | v2 sealed tokens round-trip valid blueprints, reject tampering, and satisfy the minimum encoded-length bound. | Lean `PROVED_LEAN` for the length bound; live Hypothesis fuzzing; existing cryptographic regression tests |
+| H13 | Before puzzle solve, narrative fields redact internal schema keys plus standalone and hyphen/en-dash separated puzzle solutions; after solve, the code may appear but schema keys remain redacted. | Live Hypothesis `FUZZED_ZERO_VIOLATIONS`; Vitest regression |
 
 ### Mutation and reachability witnesses
 
@@ -37,7 +38,7 @@ This specification covers the deterministic safety-critical core exercised by Wa
 
 1. Inputs reaching production helpers have first passed `CaseBlueprintSchema`, `SessionLedgerSchema`, `StageBeatSchema`, and API request validation.
 2. Blueprint IDs are unique; the culprit references an existing suspect; every contradiction references existing suspect and clue IDs; `keyContradictions.length` is in `2..6`.
-3. The ledger is server-authoritative during a turn. The browser may propose state, but API routes validate it and the Continuity Guard treats model output as adversarial.
+3. The ledger is server-authoritative during a turn. The browser may propose state, but API routes validate it and the Continuity Guard treats model output as adversarial. `puzzleSolved` is authoritative for whether the exact solution may appear in narrative prose.
 4. JavaScript number arithmetic is used only on bounded integers or finite numbers in the declared ranges; no `NaN` or infinity reaches scoring/composure logic after schema validation.
 5. Node's AES-256-GCM, SHA-256, base64url, and zlib implementations provide their documented correctness and authentication properties.
 6. The finite Quint/TLA+ constants are representative of the production three-suspect schema; arbitrary future schema expansion requires extending the models.
@@ -45,6 +46,7 @@ This specification covers the deterministic safety-critical core exercised by Wa
 ## Unverified Boundaries
 
 - **LLM narrative quality and factual consistency:** formal models verify state guards, not whether dialogue is compelling or semantically truthful.
+- **Secret-redaction semantics:** H13 proves removal of the declared literal key tokens and exact standalone/3–4 digit separated solution forms. Paraphrases, homoglyphs, OCR variants, and secrets embedded in other fields are outside this invariant and remain covered only by schema minimization, public projection, and human review.
 - **Model-to-code equivalence:** Z3/SymPy/Lean mirror the documented formulas; the Cross-Language TDD-Red Gate and live Hypothesis bridge reduce drift but do not prove the mirrors identical for every future refactor.
 - **Cryptographic primitives:** token proofs cover encoding bounds and application-level validation, not the mathematical security of AES-GCM, SHA-256, or the platform RNG.
 - **Browser/runtime behavior:** Web Audio, localStorage corruption, hostile DevTools modification, and cross-browser storage quotas are outside these proofs; API validation and secret-free projection are the defense layers.

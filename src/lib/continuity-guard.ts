@@ -1,4 +1,5 @@
 import { StageBeatSchema, type CaseBlueprint, type SessionLedger, type StageBeat } from "./schema";
+import { redactLeakedSecrets } from "./secret-leak-guard";
 
 export interface ContinuityGuardResult {
   sanitizedBeat: StageBeat;
@@ -39,6 +40,29 @@ export function applyContinuityGuard(
     statements: [...ledger.statements],
     history: [...ledger.history],
   };
+
+  const redactField = (field: string, text: string): string => {
+    const result = redactLeakedSecrets(text, blueprint, ledger.puzzleSolved);
+    if (result.leaked.length > 0) {
+      violations.push(`secretLeakGuard: redacted ${result.leaked.join(", ")} in ${field}`);
+    }
+    return result.sanitized;
+  };
+
+  sanitizedBeat.dialogue = redactField("dialogue", sanitizedBeat.dialogue);
+  sanitizedBeat.stageDirection = redactField("stageDirection", sanitizedBeat.stageDirection);
+  if (sanitizedBeat.recordedStatement) {
+    sanitizedBeat.recordedStatement.quote = redactField(
+      "recordedStatement.quote",
+      sanitizedBeat.recordedStatement.quote,
+    );
+  }
+  if (sanitizedBeat.interjection) {
+    sanitizedBeat.interjection.line = redactField(
+      "interjection.line",
+      sanitizedBeat.interjection.line,
+    );
+  }
 
   const clueIds = new Set(blueprint.clues.map((clue) => clue.id));
   const suspectIds = new Set(blueprint.suspects.map((suspect) => suspect.id));
