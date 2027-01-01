@@ -1,0 +1,240 @@
+{
+  "timestamp": "2027-01-01T16:01:42.025710+00:00",
+  "project": "step-theater",
+  "domain": "interactive-mystery-state-machine",
+  "verify_dir": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+  "verdict": "pass",
+  "total_duration_ms": 4548.7,
+  "checks": [
+    {
+      "cmd": [
+        "/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python",
+        "/Users/leo/.gemini/antigravity/scratch/step-theater/verify/verify_scoring_sympy.py"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 528.6,
+      "stdout_head": "[SYMBOLIC_PROVED] verdict closed forms under 0 <= covered/culprit <= 1\n[SYMBOLIC_PROVED] correct=40*ratio + 60, wrong=35*ratio\n[SYMBOLIC_PROVED] solved - partial_correct = 40*r > 0 for r > 0\n[SYMBOLIC_PROVED] solved - partial_wrong = 60 + 5*r > 0 for r >= 0\n[SYMBOLIC_PROVED] partial_wrong - cold_case = 35*r > 0 for r > 0\n[SYMBOLIC_PROVED] composure clamp feasible branches = 9, vacuous branches = 0; all bounds and Lipschitz checks passed\n[SYMBOLIC_PROVED] assumptions: current in [0,100], raw is finite post-rounding delta\n[SYMBOLIC_PROVED] delta in [-35,15], next in [0,100], step in [-35,15]",
+      "stderr_head": "",
+      "stdout_tail": "[SYMBOLIC_PROVED] verdict closed forms under 0 <= covered/culprit <= 1\n[SYMBOLIC_PROVED] correct=40*ratio + 60, wrong=35*ratio\n[SYMBOLIC_PROVED] solved - partial_correct = 40*r > 0 for r > 0\n[SYMBOLIC_PROVED] solved - partial_wrong = 60 + 5*r > 0 for r >= 0\n[SYMBOLIC_PROVED] partial_wrong - cold_case = 35*r > 0 for r > 0\n[SYMBOLIC_PROVED] composure clamp feasible branches = 9, vacuous branches = 0; all bounds and Lipschitz checks passed\n[SYMBOLIC_PROVED] assumptions: current in [0,100], raw is finite post-rounding delta\n[SYMBOLIC_PROVED] delta in [-35,15], next in [0,100], step in [-35,15]",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "sympy",
+      "target": "verify_scoring_sympy.py",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python",
+        "/Users/leo/.gemini/antigravity/scratch/step-theater/verify/verify_verdict_z3.py",
+        "--mode",
+        "v2"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 81.4,
+      "stdout_head": "[Z3 PROVED_UNSAT] score bounds 0..100\n[Z3 PROVED_UNSAT] full culprit coverage attains exactly 100\n[Z3 WITNESS] 100 is attainable: total=2 culprit=2 covered=2 correct=true score=100\n[Z3 PROVED_UNSAT] wrong culprit with zero evidence scores 0\n[Z3 PROVED_UNSAT] solved score strictly dominates partial score\n[Z3 PROVED_UNSAT] partial score strictly dominates cold_case score\n[Z3 PROVED_UNSAT] composure step and result clamping\n[Z3 PROVED_UNSAT] composure step Lipschitz bound 35",
+      "stderr_head": "",
+      "stdout_tail": "[Z3 PROVED_UNSAT] score bounds 0..100\n[Z3 PROVED_UNSAT] full culprit coverage attains exactly 100\n[Z3 WITNESS] 100 is attainable: total=2 culprit=2 covered=2 correct=true score=100\n[Z3 PROVED_UNSAT] wrong culprit with zero evidence scores 0\n[Z3 PROVED_UNSAT] solved score strictly dominates partial score\n[Z3 PROVED_UNSAT] partial score strictly dominates cold_case score\n[Z3 PROVED_UNSAT] composure step and result clamping\n[Z3 PROVED_UNSAT] composure step Lipschitz bound 35\n[Z3 PROVED_UNSAT] all verdict and composure invariants",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "z3",
+      "target": "verify_verdict_z3.py",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "/Users/leo/.gemini/antigravity/scratch/step-theater/verify/test_hypothesis_live.py"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 1110.8,
+      "stdout_head": "....\n[FUZZED_ZERO_VIOLATIONS] live TypeScript production modules\n4 passed in 0.95s",
+      "stderr_head": "",
+      "stdout_tail": "....\n[FUZZED_ZERO_VIOLATIONS] live TypeScript production modules\n4 passed in 0.95s",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "hypothesis",
+      "target": "test_hypothesis_live.py",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "typecheck",
+        "step_theater_v1.qnt"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 305.7,
+      "stdout_head": "",
+      "stderr_head": "",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "quint:typecheck",
+      "target": "step_theater_v1.qnt",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "step_theater_v1.qnt",
+        "--invariant=invAll",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 1,
+      "duration_ms": 300.2,
+      "stdout_head": "[violation] Found an issue (12ms at 1500 traces/second).\n  ❌ invAll\nUse --seed=0x6d13d7e4e836ba73 --backend=rust to reproduce.",
+      "stderr_head": "error: Invariant violated",
+      "stdout_tail": "[violation] Found an issue (12ms at 1500 traces/second).\n  ❌ invAll\nUse --seed=0x6d13d7e4e836ba73 --backend=rust to reproduce.",
+      "stderr_tail": "error: Invariant violated",
+      "status": "pass_witness",
+      "tool": "quint:invAll",
+      "target": "step_theater_v1.qnt",
+      "expected_fail": true,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "typecheck",
+        "step_theater_v2.qnt"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 388.4,
+      "stdout_head": "",
+      "stderr_head": "",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "quint:typecheck",
+      "target": "step_theater_v2.qnt",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "step_theater_v2.qnt",
+        "--invariant=invAll",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 406.2,
+      "stdout_head": "[ok] No violation found (26ms at 19231 traces/second).\nUse --seed=0x22bbf3e3eb6d7b84 --backend=rust to reproduce.",
+      "stderr_head": "",
+      "stdout_tail": "[ok] No violation found (26ms at 19231 traces/second).\nUse --seed=0x22bbf3e3eb6d7b84 --backend=rust to reproduce.",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "quint:invAll",
+      "target": "step_theater_v2.qnt",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "step_theater_v2.qnt",
+        "--invariant=witnessNoPuzzleSolved",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 1,
+      "duration_ms": 398.1,
+      "stdout_head": "[violation] Found an issue (16ms at 1125 traces/second).\n  ❌ witnessNoPuzzleSolved\nUse --seed=0x95c608e08d3564d3 --backend=rust to reproduce.",
+      "stderr_head": "error: Invariant violated",
+      "stdout_tail": "[violation] Found an issue (16ms at 1125 traces/second).\n  ❌ witnessNoPuzzleSolved\nUse --seed=0x95c608e08d3564d3 --backend=rust to reproduce.",
+      "stderr_tail": "error: Invariant violated",
+      "status": "pass_witness",
+      "tool": "quint:witnessNoPuzzleSolved",
+      "target": "step_theater_v2.qnt",
+      "expected_fail": true,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "step_theater_v2.qnt",
+        "--invariant=witnessNoSolved",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 1,
+      "duration_ms": 398.4,
+      "stdout_head": "[violation] Found an issue (16ms at 1563 traces/second).\n  ❌ witnessNoSolved\nUse --seed=0x7eefa00fb07e88cf --backend=rust to reproduce.",
+      "stderr_head": "error: Invariant violated",
+      "stdout_tail": "[violation] Found an issue (16ms at 1563 traces/second).\n  ❌ witnessNoSolved\nUse --seed=0x7eefa00fb07e88cf --backend=rust to reproduce.",
+      "stderr_tail": "error: Invariant violated",
+      "status": "pass_witness",
+      "tool": "quint:witnessNoSolved",
+      "target": "step_theater_v2.qnt",
+      "expected_fail": true,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "tlc",
+        "-cleanup",
+        "-workers",
+        "auto",
+        "-config",
+        "StepTheater.cfg",
+        "StepTheater.tla"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify",
+      "exit_code": 0,
+      "duration_ms": 478.0,
+      "stdout_head": "TLC2 Version 2026.12.27.014309 (rev: 52a6ba2)\nRunning breadth-first search Model-Checking with fp 108 and seed -2437973575170000221 with 18 workers on 18 cores with 27300MB heap and 64MB offheap memory [pid: 43875] (Mac OS X 26.7.1 aarch64, Homebrew 27.0.1.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /Users/leo/.gemini/antigravity/scratch/step-theater/verify/StepTheater.tla\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/Integers.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/FiniteSets.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/_TLCTrace.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/Naturals.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/Sequences.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)",
+      "stderr_head": "",
+      "stdout_tail": "Parsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/Sequences.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/TLC.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /private/var/folders/7p/dkxbw1s55tz6k5c6nx02jqw00000gn/T/tlc-13597164983445667542/TLCExt.tla (jar:file:/Users/leo/.local/share/tla/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module StepTheater\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module StepTheater\nStarting... (2027-01-01 10:01:41)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2027-01-01 10:01:41.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 8.6E-13\n8605 states generated, 2672 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 5.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 19 and the 95th percentile is 5).\nFinished in 00s at (2027-01-01 10:01:41)",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "tlc",
+      "target": "StepTheater.tla",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "lake",
+        "build"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/step-theater/verify/lean",
+      "exit_code": 0,
+      "duration_ms": 152.9,
+      "stdout_head": "Build completed successfully (5 jobs).",
+      "stderr_head": "",
+      "stdout_tail": "Build completed successfully (5 jobs).",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "lean4",
+      "target": "lean",
+      "expected_fail": false,
+      "passed": true
+    }
+  ]
+}

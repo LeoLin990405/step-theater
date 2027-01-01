@@ -60,11 +60,11 @@
 - Generate: `verify/verification_report.json` via `python3 ~/.agents/skills/verification-first/scripts/vf.py run .` (exit code 0!)
 - Log cross-project lesson via `python3 ~/.agents/skills/verification-first/scripts/vf.py log --dir . ...`
 
-- [ ] **Step 1: Implement `verify/step_theater_v1.qnt`, `verify/step_theater_v2.qnt`, `verify/StepTheater.tla`, and `verify/StepTheater.cfg`**
-- [ ] **Step 2: Implement `scripts/vf-bridge.ts` and `verify/test_hypothesis_live.py` (live-code Hypothesis fuzzing)**
-- [ ] **Step 3: Create `verify/vf.json` and run `python3 ~/.agents/skills/verification-first/scripts/vf.py run .` — verify exit code `0` and inspect `verify/verification_report.json` confirming every engine passes and every `[WITN]` fails as expected**
-- [ ] **Step 4: Run `python3 ~/.agents/skills/verification-first/scripts/vf.py log ...` to record CEGIS lessons in the cross-project ledger**
-- [ ] **Step 5: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
+- [x] **Step 1: Implement `verify/step_theater_v1.qnt`, `verify/step_theater_v2.qnt`, `verify/StepTheater.tla`, and `verify/StepTheater.cfg`**
+- [x] **Step 2: Implement `scripts/vf-bridge.ts` and `verify/test_hypothesis_live.py` (live-code Hypothesis fuzzing)**
+- [x] **Step 3: Create `verify/vf.json` and run `python3 ~/.agents/skills/verification-first/scripts/vf.py run .` — verify exit code `0` and inspect `verify/verification_report.json` confirming every engine passes and every `[WITN]` fails as expected**
+- [x] **Step 4: Run `python3 ~/.agents/skills/verification-first/scripts/vf.py log ...` to record CEGIS lessons in the cross-project ledger**
+- [x] **Step 5: Run `pnpm typecheck && pnpm test && pnpm build` and commit**
   - `git add -A && git commit -m "feat(verify): add Quint, exhaustive TLA+ TLC, live Hypothesis fuzzing, and verification report"`
 
 ---

@@ -1,0 +1,29 @@
+{
+  "project": "step-theater",
+  "domain": "interactive-mystery-state-machine",
+  "expect_fail": [
+    "step_theater_v1.qnt"
+  ],
+  "expect_fail_invariants": {
+    "step_theater_v2.qnt": [
+      "witnessNoSolved",
+      "witnessNoPuzzleSolved"
+    ]
+  },
+  "script_args": {
+    "verify_verdict_z3.py": [
+      "--mode",
+      "v2"
+    ]
+  },
+  "quint_invariants": {
+    "step_theater_v1.qnt": [
+      "invAll"
+    ],
+    "step_theater_v2.qnt": [
+      "invAll"
+    ]
+  },
+  "quint_samples": 500,
+  "quint_steps": 25
+}

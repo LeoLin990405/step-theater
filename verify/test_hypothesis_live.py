@@ -1,0 +1,429 @@
+"""Hypothesis properties executed against the live TypeScript production modules."""
+
+from __future__ import annotations
+
+import base64
+import copy
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from hypothesis import given, settings, strategies as st
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = 0
+BRIDGE: "TypeScriptBridge | None" = None
+CASE_DATA: dict[str, Any] = {}
+
+
+class TypeScriptBridge:
+    def __init__(self) -> None:
+        self.process = subprocess.Popen(
+            [str(ROOT / "node_modules" / ".bin" / "tsx"), "scripts/vf-bridge.ts"],
+            cwd=ROOT,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            env=os.environ.copy(),
+        )
+
+    def call_raw(self, request: dict[str, Any]) -> dict[str, Any]:
+        assert self.process.stdin is not None
+        assert self.process.stdout is not None
+        self.process.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
+        self.process.stdin.flush()
+        line = self.process.stdout.readline()
+        if not line:
+            assert self.process.stderr is not None
+            stderr = self.process.stderr.read()
+            raise RuntimeError(f"TypeScript bridge exited unexpectedly: {stderr}")
+        return json.loads(line)
+
+    def call(self, request: dict[str, Any]) -> dict[str, Any]:
+        response = self.call_raw(request)
+        if not response.get("ok"):
+            raise AssertionError(f"TypeScript bridge error: {response}")
+        return response
+
+    def close(self) -> None:
+        if self.process.stdin is not None:
+            self.process.stdin.close()
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.process.terminate()
+            self.process.wait(timeout=5)
+
+
+def setup_module() -> None:
+    global BRIDGE, CASE_DATA
+    BRIDGE = TypeScriptBridge()
+    CASE_DATA = BRIDGE.call({"op": "fixture", "caseId": "last-signal-deck-4"})
+
+
+def teardown_module() -> None:
+    if BRIDGE is not None:
+        BRIDGE.close()
+
+
+def blueprint() -> dict[str, Any]:
+    return CASE_DATA["blueprint"]
+
+
+def maybe_subset(draw: Any, values: list[str]) -> list[str]:
+    if not values:
+        return []
+    return draw(st.lists(st.sampled_from(values), unique=True, max_size=len(values)))
+
+
+@st.composite
+def valid_ledger(draw: Any) -> dict[str, Any]:
+    case = blueprint()
+    clue_ids = [clue["id"] for clue in case["clues"]]
+    reward_id = case["puzzle"]["unlocksClueId"]
+    puzzle_solved = draw(st.booleans())
+    candidates = clue_ids if puzzle_solved else [item for item in clue_ids if item != reward_id]
+    unlocked = maybe_subset(draw, candidates)
+    contradiction_ids = [
+        item["id"]
+        for item in case["hiddenTruth"]["keyContradictions"]
+        if item["clueId"] in unlocked
+    ]
+    verified = maybe_subset(draw, contradiction_ids)
+    ledger = copy.deepcopy(CASE_DATA["ledger"])
+    ledger.update(
+        {
+            "turn": draw(st.integers(min_value=0, max_value=case["maxTurns"])),
+            "unlockedClueIds": unlocked,
+            "puzzleSolved": puzzle_solved,
+            "verifiedContradictionIds": verified,
+            "suspectComposure": {
+                suspect["id"]: draw(st.integers(min_value=0, max_value=100))
+                for suspect in case["suspects"]
+            },
+        }
+    )
+    return ledger
+
+
+@st.composite
+def adversarial_beat(draw: Any) -> dict[str, Any]:
+    case = blueprint()
+    clue_ids = [clue["id"] for clue in case["clues"]]
+    suspect_ids = [suspect["id"] for suspect in case["suspects"]]
+    id_choices = clue_ids + ["clue_ghost"]
+    suspect_choices = suspect_ids + ["suspect_ghost"]
+    contradictions = case["hiddenTruth"]["keyContradictions"]
+
+    statement = st.one_of(
+        st.none(),
+        st.fixed_dictionaries(
+            {
+                "suspectId": st.sampled_from(suspect_choices),
+                "quote": st.text(alphabet="abcXYZ 0123", min_size=1, max_size=40).map(
+                    lambda text: f"Fuzz {text}"
+                ),
+            }
+        ),
+    )
+    contradiction = st.one_of(
+        st.none(),
+        st.fixed_dictionaries(
+            {
+                "contradictionId": st.sampled_from(
+                    [item["id"] for item in contradictions] + ["contradiction_ghost"]
+                ),
+                "suspectId": st.sampled_from(suspect_choices),
+                "clueId": st.sampled_from(id_choices),
+                "explanation": st.text(alphabet="abcXYZ 0123", min_size=1, max_size=80).map(
+                    lambda text: f"Fuzz {text}"
+                ),
+            }
+        ),
+    )
+    deltas = st.lists(
+        st.tuples(
+            st.sampled_from(suspect_choices),
+            st.sampled_from([-1000, -35, -1, 0, 1, 15, 1000]),
+        ).map(lambda pair: {"suspectId": pair[0], "delta": pair[1]}),
+        max_size=5,
+    )
+    choices = st.lists(
+        st.fixed_dictionaries(
+            {
+                "id": st.sampled_from(["choice_a", "choice_b", "choice_c", "choice_ghost"]),
+                "label": st.text(alphabet="abcXYZ 0123", min_size=1, max_size=40).map(
+                    lambda text: f"Fuzz {text}"
+                ),
+                "targetSuspectId": st.one_of(st.none(), st.sampled_from(suspect_choices)),
+                "suggestedClueId": st.one_of(st.none(), st.sampled_from(id_choices)),
+            }
+        ),
+        max_size=4,
+    )
+
+    return {
+        "mood": "tension",
+        "locationLabel": "Hypothesis service lift",
+        "stageDirection": "An adversarial director tests the continuity guard.",
+        "speakerId": draw(st.sampled_from(suspect_choices + ["narrator"])),
+        "speakerName": "Hypothesis Speaker",
+        "dialogue": "Every claimed clue must be checked against the ledger.",
+        "recordedStatement": draw(statement),
+        "unlockedClueIds": draw(st.lists(st.sampled_from(id_choices), max_size=8)),
+        "puzzleTriggered": draw(st.booleans()),
+        "contradictionVerified": draw(contradiction),
+        "composureDeltas": draw(deltas),
+        "choices": draw(choices),
+    }
+
+
+@st.composite
+def accusation(draw: Any) -> dict[str, Any]:
+    case = blueprint()
+    clue_ids = [clue["id"] for clue in case["clues"]]
+    suspect_ids = [suspect["id"] for suspect in case["suspects"]]
+    return {
+        "suspectId": draw(st.sampled_from(suspect_ids + ["suspect_ghost"])),
+        "clueIds": draw(
+            st.lists(st.sampled_from(clue_ids + ["clue_ghost"]), max_size=10)
+        ),
+        "motive": draw(st.text(alphabet="abcXYZ 0123", min_size=1, max_size=80)),
+    }
+
+
+@st.composite
+def presented_clue(draw: Any) -> str | None:
+    case = blueprint()
+    choices = [clue["id"] for clue in case["clues"]] + ["clue_ghost"]
+    return draw(st.one_of(st.none(), st.sampled_from(choices)))
+
+
+@st.composite
+def unlocked_clue_ids(draw: Any) -> list[str]:
+    case = blueprint()
+    clue_ids = [clue["id"] for clue in case["clues"]]
+    reward_id = case["puzzle"]["unlocksClueId"]
+    puzzle_solved = draw(st.booleans())
+    candidates = clue_ids if puzzle_solved else [item for item in clue_ids if item != reward_id]
+    return maybe_subset(draw, candidates)
+
+
+def collect_keys(value: Any):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield key
+            yield from collect_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from collect_keys(child)
+
+
+def round_ratio(numerator: int, denominator: int) -> int:
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
+@settings(max_examples=150, deadline=None, derandomize=True)
+@given(ledger=valid_ledger(), beat=adversarial_beat(), presented=presented_clue())
+def test_live_continuity_guard(ledger: dict[str, Any], beat: dict[str, Any], presented: str | None) -> None:
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    case = blueprint()
+    clue_ids = {clue["id"] for clue in case["clues"]}
+    suspect_ids = {suspect["id"] for suspect in case["suspects"]}
+    reward_id = case["puzzle"]["unlocksClueId"]
+
+    response = BRIDGE.call(
+        {
+            "op": "guard",
+            "blueprint": case,
+            "ledger": ledger,
+            "rawBeat": beat,
+            "playerAction": "Hypothesis adversarial turn",
+            "presentedClueId": presented,
+        }
+    )
+    result = response["result"]
+    sanitized = result["sanitizedBeat"]
+    next_ledger = result["nextLedger"]
+    next_unlocked = next_ledger["unlockedClueIds"]
+
+    assert next_ledger["turn"] == ledger["turn"] + 1
+    assert set(next_unlocked) <= clue_ids
+    assert len(next_unlocked) == len(set(next_unlocked))
+    assert set(sanitized["unlockedClueIds"]) <= set(next_unlocked)
+    assert set(sanitized["unlockedClueIds"]).isdisjoint(ledger["unlockedClueIds"])
+    if not ledger["puzzleSolved"]:
+        assert reward_id not in next_unlocked
+
+    history_entry = next_ledger["history"][-1]
+    if presented is not None and presented in next_unlocked:
+        assert history_entry.get("presentedClueId") == presented
+    else:
+        assert "presentedClueId" not in history_entry
+
+    contradiction = sanitized.get("contradictionVerified")
+    if contradiction is not None:
+        assert contradiction["contradictionId"] in next_ledger["verifiedContradictionIds"]
+        assert contradiction["clueId"] in next_unlocked
+    for contradiction_id in next_ledger["verifiedContradictionIds"]:
+        matched = next(
+            item
+            for item in case["hiddenTruth"]["keyContradictions"]
+            if item["id"] == contradiction_id
+        )
+        assert matched["clueId"] in next_unlocked
+    assert len(next_ledger["verifiedContradictionIds"]) == len(
+        set(next_ledger["verifiedContradictionIds"])
+    )
+
+    for delta in sanitized["composureDeltas"]:
+        assert -35 <= delta["delta"] <= 15
+    for value in next_ledger["suspectComposure"].values():
+        assert 0 <= value <= 100
+
+    assert len(sanitized["choices"]) >= 2
+    for choice in sanitized["choices"]:
+        if choice.get("targetSuspectId"):
+            assert choice["targetSuspectId"] in suspect_ids
+        if choice.get("suggestedClueId"):
+            assert choice["suggestedClueId"] in next_unlocked
+    assert isinstance(result["violations"], list)
+
+
+@settings(max_examples=100, deadline=None, derandomize=True)
+@given(unlocked=unlocked_clue_ids())
+def test_live_public_projection(unlocked: list[str]) -> None:
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    case = blueprint()
+    response = BRIDGE.call(
+        {"op": "project", "blueprint": case, "unlockedClueIds": unlocked}
+    )
+    public_view = response["publicView"]
+    serialized = json.dumps(public_view, ensure_ascii=False)
+    keys = set(collect_keys(public_view))
+
+    assert not keys.intersection(
+        {"hiddenTruth", "secretTruth", "motive", "solution", "contradicts", "culpritId"}
+    )
+    assert {clue["id"] for clue in public_view["clues"]} <= set(unlocked)
+    assert case["hiddenTruth"]["realMotive"] not in serialized
+    assert case["hiddenTruth"]["methodSummary"] not in serialized
+    assert case["puzzle"]["solution"] not in serialized
+    for suspect in case["suspects"]:
+        assert suspect["secretTruth"] not in serialized
+        assert suspect["motive"] not in serialized
+    for clue in case["clues"]:
+        if clue["id"] not in unlocked:
+            assert clue["summary"] not in serialized
+        if clue.get("contradicts"):
+            assert clue["contradicts"]["claimKeyword"] not in serialized
+
+
+@settings(max_examples=120, deadline=None, derandomize=True)
+@given(ledger=valid_ledger(), accusation=accusation())
+def test_live_grade_accusation(ledger: dict[str, Any], accusation: dict[str, Any]) -> None:
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    case = blueprint()
+    response = BRIDGE.call(
+        {
+            "op": "grade",
+            "blueprint": case,
+            "ledger": ledger,
+            "accusation": accusation,
+        }
+    )
+    verdict = response["verdict"]
+    culprit_id = case["hiddenTruth"]["culpritId"]
+    correct = accusation["suspectId"] == culprit_id
+    supporting = list(
+        dict.fromkeys(
+            clue_id
+            for clue_id in accusation["clueIds"]
+            if clue_id in ledger["unlockedClueIds"]
+        )
+    )
+    culprit_contradictions = [
+        item
+        for item in case["hiddenTruth"]["keyContradictions"]
+        if item["suspectId"] == culprit_id
+    ]
+    relevant = culprit_contradictions or case["hiddenTruth"]["keyContradictions"]
+    covered = [item for item in relevant if item["clueId"] in supporting]
+    missed = [item for item in relevant if item["id"] not in {c["id"] for c in covered}]
+    if correct:
+        expected_score = 60 + round_ratio(40 * len(covered), len(relevant))
+    elif not covered:
+        expected_score = 0
+    else:
+        expected_score = round_ratio(35 * len(covered), len(relevant))
+    expected_outcome = (
+        "solved"
+        if correct and covered
+        else "partial"
+        if correct or covered
+        else "cold_case"
+    )
+
+    assert verdict["score"] == expected_score
+    assert 0 <= verdict["score"] <= 100
+    assert verdict["outcome"] == expected_outcome
+    assert verdict["correctCulprit"] is correct
+    assert verdict["supportingClueIds"] == supporting
+    assert verdict["coveredContradictionIds"] == [item["id"] for item in covered]
+    assert verdict["missedContradictionIds"] == [item["id"] for item in missed]
+    assert verdict["hiddenTruth"] == case["hiddenTruth"]
+    if expected_outcome == "solved":
+        assert verdict["score"] > 60
+    elif expected_outcome == "cold_case":
+        assert verdict["score"] == 0
+    elif correct:
+        assert verdict["score"] == 60
+    else:
+        assert 1 <= verdict["score"] <= 35
+
+
+@settings(max_examples=100, deadline=None, derandomize=True)
+@given(
+    title_suffix=st.text(alphabet="abcXYZ0123", min_size=1, max_size=30),
+    subtitle_suffix=st.text(alphabet="abcXYZ0123", min_size=1, max_size=30),
+    premise_suffix=st.text(alphabet="abcXYZ0123", min_size=1, max_size=60),
+    secret=st.text(alphabet="abcXYZ0123", min_size=1, max_size=64),
+)
+def test_live_sealed_token_roundtrip_and_tamper(
+    title_suffix: str, subtitle_suffix: str, premise_suffix: str, secret: str
+) -> None:
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    case = copy.deepcopy(blueprint())
+    case["title"] = f"Fuzz {title_suffix}"
+    case["subtitle"] = f"Fuzz {subtitle_suffix}"
+    case["premise"] = f"Fuzz premise {premise_suffix}"
+
+    sealed = BRIDGE.call({"op": "seal", "blueprint": case, "secret": secret})
+    token = sealed["token"]
+    assert re.fullmatch(r"[A-Za-z0-9_-]+", token)
+    payload = bytearray(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+    assert payload[0] == 2
+    assert len(payload) >= 30
+    assert len(token) >= 30
+
+    unsealed = BRIDGE.call({"op": "unseal", "token": token, "secret": secret})
+    assert unsealed["blueprint"] == case
+
+    payload[-1] ^= 0xFF
+    tampered = base64.urlsafe_b64encode(bytes(payload)).decode("ascii").rstrip("=")
+    rejected = BRIDGE.call_raw({"op": "unseal", "token": tampered, "secret": secret})
+    assert rejected["ok"] is False
+    assert rejected["error"] == "InvalidCaseTokenError"
