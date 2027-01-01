@@ -14,6 +14,7 @@ import {
   STAGE_BEAT_JSON_SCHEMA,
   StageBeatSchema,
   createInitialLedger,
+  solvePuzzleAttempt,
   type AccusationResult,
   type CaseBlueprint,
   type SessionLedger,
@@ -333,11 +334,13 @@ async function runCaseBenchmark(
 
   for (const [index, scripted] of scriptedTurns.entries()) {
     if (scripted.kind === "puzzle") {
-      ledger = {
-        ...ledger,
-        puzzleSolved: true,
-        unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
-      };
+      if (solvePuzzleAttempt(blueprint.puzzle, blueprint.puzzle.solution)) {
+        ledger = {
+          ...ledger,
+          puzzleSolved: true,
+          unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
+        };
+      }
     }
 
     let rawBeat: StageBeat;

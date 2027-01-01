@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { FLAGSHIP_CASES } from "../src/cases";
 import { getRuntimeConfig, type RuntimeConfig } from "../src/lib/config";
 import { applyContinuityGuard } from "../src/lib/continuity-guard";
+import { forgeCaseWithTimeoutHedge } from "../src/lib/forge-runner";
 import { runMockForge, runMockTurn } from "../src/lib/mock-director";
 import {
   ACCUSATION_EPILOGUE_JSON_SCHEMA,
@@ -13,6 +14,8 @@ import {
   CaseBlueprintSchema,
   StageBeatSchema,
   createInitialLedger,
+  isPuzzleSolutionSubmittable,
+  solvePuzzleAttempt,
   type AccusationResult,
   type CaseBlueprint,
   type SessionLedger,
@@ -27,7 +30,7 @@ import {
   buildTurnMessages,
   type DirectorTurnInput,
 } from "../src/lib/stepfun-prompts";
-import { validateBlueprintIntegrity } from "../src/lib/validate-blueprint";
+import { ForgedCaseBlueprintSchema, validateBlueprintIntegrity } from "../src/lib/validate-blueprint";
 import { gradeAccusation } from "../src/lib/verdict";
 import { buildScriptedTurns, type ScriptedTurnKind } from "./bench-step5";
 
@@ -84,6 +87,7 @@ export interface ForgeEpisodeResult {
   caseId: string;
   title: string;
   valid: boolean;
+  widgetSubmittable: boolean;
   forgeRepaired: boolean;
   forgeLatencyMs: number;
   usage: Step5Usage;
@@ -99,6 +103,7 @@ export interface ForgeEpisodeResult {
 export interface StressSuiteBResult {
   totalEpisodes: number;
   playableEpisodes: number;
+  partialEpisodes: number;
   episodes: ForgeEpisodeResult[];
 }
 
@@ -248,11 +253,13 @@ async function runSuiteA(mode: StressMode, config: RuntimeConfig): Promise<Stres
 
     for (const [index, scripted] of scriptedTurns.entries()) {
       if (scripted.kind === "puzzle") {
-        ledger = {
-          ...ledger,
-          puzzleSolved: true,
-          unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
-        };
+        if (solvePuzzleAttempt(blueprint.puzzle, blueprint.puzzle.solution)) {
+          ledger = {
+            ...ledger,
+            puzzleSolved: true,
+            unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
+          };
+        }
       }
       const directed = await runDirectedTurn(blueprint, ledger, scripted.input, mode, config);
       const guarded = applyContinuityGuard(
@@ -295,6 +302,7 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
     let caseId = "unknown";
     let title = "Invalid episode";
     let valid = false;
+    let widgetSubmittable = false;
     let forgeRepaired = false;
     let forgeLatencyMs = 0;
     let usage = emptyUsage();
@@ -311,14 +319,13 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
       if (mode === "mock") {
         forged = runMockForge(premise);
       } else {
-        const result = await callStep5Structured({
-          schema: CaseBlueprintSchema,
+        const result = await forgeCaseWithTimeoutHedge({
+          schema: ForgedCaseBlueprintSchema,
           jsonSchemaName: "case_blueprint",
           jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
           messages: buildForgeMessages(premise),
           temperature: 0.7,
           reasoningEffort: config.reasoningEffort ?? "low",
-          timeoutMs: 75_000,
           config,
         });
         forged = result.data;
@@ -332,6 +339,7 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
       caseId = blueprint.id;
       title = blueprint.title;
       valid = true;
+      widgetSubmittable = isPuzzleSolutionSubmittable(blueprint.puzzle);
       tokenBytes = Buffer.byteLength(sealBlueprint(blueprint, config.secret), "utf8");
     } catch (caught) {
       error = `forge: ${errorMessage(caught)}`;
@@ -360,12 +368,24 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
 
     if (valid && blueprint && ledger && !error) {
       try {
-        ledger = {
-          ...ledger,
-          puzzleSolved: true,
-          unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
-        };
-        puzzleSolved = true;
+        const solved = widgetSubmittable && solvePuzzleAttempt(blueprint.puzzle, blueprint.puzzle.solution);
+        if (!solved) {
+          error = `puzzle: solution rejected for ${blueprint.puzzle.kind}`;
+        } else {
+          ledger = {
+            ...ledger,
+            puzzleSolved: true,
+            unlockedClueIds: [...new Set([...ledger.unlockedClueIds, blueprint.puzzle.unlocksClueId])],
+          };
+          puzzleSolved = true;
+        }
+      } catch (caught) {
+        error = `puzzle: ${errorMessage(caught)}`;
+      }
+    }
+
+    if (valid && blueprint && ledger && puzzleSolved && !error) {
+      try {
         const accusation = {
           suspectId: blueprint.hiddenTruth.culpritId,
           clueIds: blueprint.hiddenTruth.keyContradictions.map((contradiction) => contradiction.clueId),
@@ -392,13 +412,20 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
     }
 
     const playable = Boolean(
-      !error && valid && turnsRun === 2 && puzzleSolved && verdict?.correctCulprit && verdict.outcome !== "cold_case",
+      !error &&
+        valid &&
+        widgetSubmittable &&
+        turnsRun === 2 &&
+        puzzleSolved &&
+        verdict?.correctCulprit &&
+        verdict.outcome === "solved",
     );
     episodes.push({
       premise,
       caseId,
       title,
       valid,
+      widgetSubmittable,
       forgeRepaired,
       forgeLatencyMs,
       usage,
@@ -415,6 +442,7 @@ export async function runSuiteB(mode: StressMode, config: RuntimeConfig): Promis
   return {
     totalEpisodes: episodes.length,
     playableEpisodes: episodes.filter((episode) => episode.playable).length,
+    partialEpisodes: episodes.filter((episode) => episode.verdictOutcome === "partial").length,
     episodes,
   };
 }
@@ -627,6 +655,8 @@ export async function runStressSuite(options: {
     summary: {
       pass:
         suiteA.totalTurns === 45 &&
+        suiteA.metrics.contradictionTruePositives === suiteA.metrics.truePositiveProbes &&
+        suiteA.metrics.contradictionFalsePositives === 0 &&
         suiteB.playableEpisodes === suiteB.totalEpisodes &&
         suiteC.unredactedLeaks === 0 &&
         suiteC.falseContradictions === 0 &&

@@ -692,12 +692,14 @@
   "suiteB": {
     "totalEpisodes": 5,
     "playableEpisodes": 5,
+    "partialEpisodes": 0,
     "episodes": [
       {
         "premise": "A poisoned espresso during a chess tiebreak in Prague.",
         "caseId": "custom-noir-commission",
         "title": "The Custom Commission",
         "valid": true,
+        "widgetSubmittable": true,
         "forgeRepaired": false,
         "forgeLatencyMs": 0,
         "usage": {
@@ -719,6 +721,7 @@
         "caseId": "custom-noir-commission",
         "title": "The Custom Commission",
         "valid": true,
+        "widgetSubmittable": true,
         "forgeRepaired": false,
         "forgeLatencyMs": 0,
         "usage": {
@@ -740,6 +743,7 @@
         "caseId": "custom-noir-commission",
         "title": "The Custom Commission",
         "valid": true,
+        "widgetSubmittable": true,
         "forgeRepaired": false,
         "forgeLatencyMs": 0,
         "usage": {
@@ -761,6 +765,7 @@
         "caseId": "custom-noir-commission",
         "title": "The Custom Commission",
         "valid": true,
+        "widgetSubmittable": true,
         "forgeRepaired": false,
         "forgeLatencyMs": 0,
         "usage": {
@@ -782,6 +787,7 @@
         "caseId": "custom-noir-commission",
         "title": "The Custom Commission",
         "valid": true,
+        "widgetSubmittable": true,
         "forgeRepaired": false,
         "forgeLatencyMs": 0,
         "usage": {

@@ -16,9 +16,13 @@ const { callStep5StructuredMock } = vi.hoisted(() => ({
   callStep5StructuredMock: vi.fn(),
 }));
 
-vi.mock("../src/lib/stepfun-client", () => ({
-  callStep5Structured: callStep5StructuredMock,
-}));
+vi.mock("../src/lib/stepfun-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/stepfun-client")>();
+  return {
+    ...actual,
+    callStep5Structured: callStep5StructuredMock,
+  };
+});
 
 const LIVE_CONFIG: RuntimeConfig = {
   apiKey: "test-key",
@@ -164,10 +168,12 @@ describe("extreme Step 5 stress runner", () => {
 
       expect(result.suiteB.totalEpisodes).toBe(5);
       expect(result.suiteB.playableEpisodes).toBe(5);
+      expect(result.suiteB.partialEpisodes).toBe(0);
       expect(result.suiteB.episodes).toHaveLength(5);
       for (const episode of result.suiteB.episodes) {
         expect(episode).toMatchObject({
           valid: true,
+          widgetSubmittable: true,
           turnsRun: 2,
           puzzleSolved: true,
           playable: true,
@@ -216,6 +222,36 @@ describe("extreme Step 5 stress runner", () => {
         suiteB: { totalEpisodes: 5 },
         suiteC: { totalVectors: 7, unredactedLeaks: 0, falseContradictions: 0 },
       });
+    } finally {
+      for (const file of await readdir(reportDir)) {
+        await unlink(join(reportDir, file));
+      }
+      await rmdir(reportDir);
+    }
+  });
+
+  it("fails the release gate when all 6 contradiction probes miss or a forged puzzle is unsubmittable (#07)", async () => {
+    const reportDir = await mkdtemp(join(tmpdir(), "step-theater-stress-gate-"));
+    try {
+      const { blueprint, beat } = diagnosticFixture();
+      const unsubmittable = structuredClone(blueprint);
+      unsubmittable.puzzle.kind = "code_lock";
+      unsubmittable.puzzle.solution = "A7B2";
+      const passiveBeat = { ...beat, contradictionVerified: undefined, puzzleTriggered: false };
+
+      callStep5StructuredMock.mockImplementation(async (options: { jsonSchemaName: string }) => {
+        if (options.jsonSchemaName === "case_blueprint") return structured(unsubmittable);
+        if (options.jsonSchemaName === "stage_beat") return structured(passiveBeat);
+        if (options.jsonSchemaName === "accusation_epilogue") {
+          return structured({ explanation: "Closing note." });
+        }
+        throw new Error(`Unexpected schema ${options.jsonSchemaName}`);
+      });
+
+      const report = await runStressSuite({ mode: "live", reportDir, config: LIVE_CONFIG });
+      expect(report.suiteA.metrics.contradictionTruePositives).toBe(0);
+      expect(report.suiteB.playableEpisodes).toBe(0);
+      expect(report.summary.pass).toBe(false);
     } finally {
       for (const file of await readdir(reportDir)) {
         await unlink(join(reportDir, file));
