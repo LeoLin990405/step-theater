@@ -1,13 +1,17 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import type { PublicCaseView } from "../lib/schema";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { computeCaseReadiness } from "../lib/case-readiness";
+import type { PublicCaseView, SessionLedger } from "../lib/schema";
 import type { AccusationInput } from "../lib/stepfun-prompts";
+import type { HypothesisLink } from "../lib/storage";
 import { useModalFocus } from "../lib/use-modal-focus";
 
 interface AccusationModalProps {
   open: boolean;
   caseView: PublicCaseView;
+  ledger?: SessionLedger;
+  hypothesisLinks?: readonly HypothesisLink[];
   disabled?: boolean;
   onClose: () => void;
   onSubmit: (accusation: AccusationInput) => Promise<void>;
@@ -16,6 +20,8 @@ interface AccusationModalProps {
 export function AccusationModal({
   open,
   caseView,
+  ledger,
+  hypothesisLinks = [],
   disabled = false,
   onClose,
   onSubmit,
@@ -28,12 +34,35 @@ export function AccusationModal({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    setSuspectId((current) =>
+      caseView.suspects.some((suspect) => suspect.id === current)
+        ? current
+        : (caseView.suspects[0]?.id ?? ""),
+    );
+    setClueIds((current) =>
+      current.filter((clueId) => caseView.clues.some((clue) => clue.id === clueId)),
+    );
+    setError(null);
+  }, [open, caseView.id, caseView.suspects, caseView.clues]);
+
   useModalFocus(open, dialogRef, onClose, {
     disabled: loading || disabled,
     initialFocusRef: closeRef,
   });
 
   if (!open) return null;
+
+  const readiness = ledger ? computeCaseReadiness(caseView, ledger, hypothesisLinks) : null;
+  const pinnedForSuspect = hypothesisLinks
+    .filter((link) => link.suspectId === suspectId && caseView.clues.some((c) => c.id === link.clueId))
+    .map((link) => link.clueId);
+
+  function attachPinnedClues() {
+    if (pinnedForSuspect.length === 0) return;
+    setClueIds((current) => [...new Set([...current, ...pinnedForSuspect])]);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,6 +110,48 @@ export function AccusationModal({
           </button>
         </div>
 
+        {readiness && (
+          <section
+            aria-label="Case readiness check"
+            data-case-readiness={readiness.tier}
+            className={`mt-5 border px-4 py-3 ${
+              readiness.tier === "ready"
+                ? "border-amber-spot/50 bg-amber-spot/10"
+                : readiness.tier === "building"
+                  ? "border-stage-line bg-stage-ink/70"
+                  : "border-crimson-seal/50 bg-crimson-seal/10"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-chalk">
+                  Dossier readiness
+                </span>
+                <span
+                  className={`font-mono text-xs font-semibold ${
+                    readiness.tier === "ready"
+                      ? "text-amber-spot"
+                      : readiness.tier === "thin"
+                        ? "text-crimson-seal"
+                        : "text-stage-chalk"
+                  }`}
+                >
+                  {readiness.label}
+                </span>
+              </div>
+              <span className="font-mono text-xs text-muted-chalk">
+                {readiness.unlockedClueCount} clues · {readiness.verifiedContradictionCount} contradictions ·{" "}
+                {readiness.puzzleSolved ? "mechanism solved" : "mechanism locked"}
+              </span>
+            </div>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-muted-chalk">
+              {readiness.advisories.map((advisory) => (
+                <li key={advisory}>• {advisory}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
           <fieldset>
             <legend className="text-sm font-semibold text-stage-chalk">Suspect</legend>
@@ -109,7 +180,19 @@ export function AccusationModal({
           </fieldset>
 
           <fieldset>
-            <legend className="text-sm font-semibold text-stage-chalk">Supporting clues</legend>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="text-sm font-semibold text-stage-chalk">Supporting clues</legend>
+              {pinnedForSuspect.length > 0 && (
+                <button
+                  type="button"
+                  onClick={attachPinnedClues}
+                  className="border border-amber-spot/60 px-2.5 py-1 font-mono text-[11px] text-amber-spot hover:bg-amber-spot/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                >
+                  Attach {pinnedForSuspect.length} board-pinned{" "}
+                  {pinnedForSuspect.length === 1 ? "clue" : "clues"}
+                </button>
+              )}
+            </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {caseView.clues.map((clue) => (
                 <label key={clue.id} className="flex cursor-pointer items-start gap-2 border border-stage-line p-3 text-sm text-stage-chalk focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-amber-spot">

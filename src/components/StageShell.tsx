@@ -22,8 +22,11 @@ import { getActProgression, type DramaticAct } from "../lib/act-progression";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
   createReplaySession,
+  loadSession,
+  reconcileStoredSession,
   saveSession,
   saveSessionWithResult,
+  sessionKey,
   type HypothesisLink,
   type StoredSession,
 } from "../lib/storage";
@@ -146,6 +149,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [error, setError] = useState<string | null>(null);
   const [errorRetryable, setErrorRetryable] = useState(false);
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
+  const [crossTabNotice, setCrossTabNotice] = useState<string | null>(null);
   const [sfxEnabled, setSfxEnabled] = useState(false);
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -168,15 +172,23 @@ export function StageShell({ session }: { session: StoredSession }) {
   const pendingMutationRef = useRef(false);
   const operationSeqRef = useRef(0);
   const sessionIdRef = useRef(session.sessionId);
+  const caseViewRef = useRef(caseView);
   const ledgerRef = useRef(ledger);
   const hypothesisLinksRef = useRef(hypothesisLinks);
+  const telemetryRef = useRef(telemetry);
+  const turnLogRef = useRef(turnLog);
+  const revisionRef = useRef(session.revision ?? 0);
+  const updatedAtRef = useRef(session.updatedAt);
   const mountedRef = useRef(true);
   const activeAbortRef = useRef<AbortController | null>(null);
   const pendingSnapshotRef = useRef<StoredSession | null>(null);
 
+  caseViewRef.current = caseView;
   ledgerRef.current = ledger;
   sessionIdRef.current = session.sessionId;
   hypothesisLinksRef.current = hypothesisLinks;
+  telemetryRef.current = telemetry;
+  turnLogRef.current = turnLog;
 
   const busy = loading || mutating;
   const turnLimitReached = ledger.turn >= caseView.maxTurns;
@@ -268,6 +280,9 @@ export function StageShell({ session }: { session: StoredSession }) {
     setFlash(null);
     setError(null);
     setSaveWarning(null);
+    setCrossTabNotice(null);
+    revisionRef.current = session.revision ?? 0;
+    updatedAtRef.current = session.updatedAt;
     pendingSnapshotRef.current = null;
     pendingMutationRef.current = false;
     setMutating(false);
@@ -279,7 +294,69 @@ export function StageShell({ session }: { session: StoredSession }) {
     session.hypothesisLinks,
     session.directorTelemetry,
     session.turnLog,
+    session.revision,
+    session.updatedAt,
   ]);
+
+  function applyReconciledSession(incoming: StoredSession, notice: string) {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+    operationSeqRef.current += 1;
+    pendingMutationRef.current = false;
+    pendingSnapshotRef.current = null;
+    caseViewRef.current = incoming.caseView;
+    ledgerRef.current = incoming.ledger;
+    hypothesisLinksRef.current = incoming.hypothesisLinks ?? [];
+    telemetryRef.current = incoming.directorTelemetry ?? [];
+    turnLogRef.current = incoming.turnLog ?? [];
+    revisionRef.current = incoming.revision ?? 0;
+    updatedAtRef.current = incoming.updatedAt;
+    setCaseView(incoming.caseView);
+    setLedger(incoming.ledger);
+    setHypothesisLinks(incoming.hypothesisLinks ?? []);
+    setTelemetry(incoming.directorTelemetry ?? []);
+    setTurnLog(incoming.turnLog ?? []);
+    setMutating(false);
+    setLoading(false);
+    setSaveWarning(null);
+    if (incoming.ledger.verdict) {
+      setAccusationOpen(false);
+      setShortcutsOpen(false);
+    }
+    setCrossTabNotice(notice);
+  }
+
+  useEffect(() => {
+    const key = sessionKey(session.sessionId);
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== key || !event.newValue) return;
+      const latest = loadSession(session.sessionId);
+      if (!latest) return;
+      const currentSnapshot: StoredSession = {
+        version: 1,
+        sessionId: session.sessionId,
+        revision: revisionRef.current,
+        caseView: caseViewRef.current,
+        ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+        ledger: ledgerRef.current,
+        hypothesisLinks: hypothesisLinksRef.current,
+        directorTelemetry: telemetryRef.current,
+        turnLog: turnLogRef.current,
+        updatedAt: updatedAtRef.current,
+      };
+      const reconciled = reconcileStoredSession(currentSnapshot, latest);
+      if (reconciled) {
+        applyReconciledSession(
+          reconciled,
+          reconciled.ledger.verdict
+            ? "Synced sealed verdict from another tab."
+            : "Synced newer stage progress from another tab.",
+        );
+      }
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [session.sessionId, session.caseToken]);
 
   function persist(
     nextLedger: SessionLedger,
@@ -291,6 +368,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     const snapshot: StoredSession = {
       version: 1,
       sessionId: session.sessionId,
+      revision: revisionRef.current,
       caseView: nextCaseView,
       ...(session.caseToken ? { caseToken: session.caseToken } : {}),
       ledger: nextLedger,
@@ -301,11 +379,20 @@ export function StageShell({ session }: { session: StoredSession }) {
     };
     const result = saveSessionWithResult(snapshot);
     if (result.ok) {
+      revisionRef.current = result.revision;
+      updatedAtRef.current = snapshot.updatedAt;
       pendingSnapshotRef.current = null;
       setSaveWarning(null);
       return true;
     }
     if (result.reason === "stale") {
+      const latest = loadSession(session.sessionId);
+      if (latest) {
+        applyReconciledSession(
+          latest,
+          "Synced newer stage progress already saved in browser storage.",
+        );
+      }
       return false;
     }
     pendingSnapshotRef.current = snapshot;
@@ -320,8 +407,18 @@ export function StageShell({ session }: { session: StoredSession }) {
     if (!snapshot) return;
     const result = saveSessionWithResult({ ...snapshot, updatedAt: Date.now() });
     if (result.ok) {
+      revisionRef.current = result.revision;
+      updatedAtRef.current = snapshot.updatedAt;
       pendingSnapshotRef.current = null;
       setSaveWarning(null);
+    } else if (result.reason === "stale") {
+      const latest = loadSession(session.sessionId);
+      if (latest) {
+        applyReconciledSession(
+          latest,
+          "Synced newer stage progress already saved in browser storage.",
+        );
+      }
     }
   }
 
@@ -859,6 +956,23 @@ export function StageShell({ session }: { session: StoredSession }) {
         </div>
       )}
 
+      {crossTabNotice && !saveWarning && (
+        <div
+          role="status"
+          data-cross-tab-sync="true"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-stage-line bg-stage-surface px-4 py-2 text-xs text-amber-spot sm:px-6"
+        >
+          <span>{crossTabNotice}</span>
+          <button
+            type="button"
+            onClick={() => setCrossTabNotice(null)}
+            className="border border-stage-line px-2 py-0.5 text-[11px] text-muted-chalk hover:text-stage-chalk"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {whisper && (
         <div role="status" className="flex items-start justify-between gap-4 border-b border-amber-spot/30 bg-amber-spot/5 px-4 py-3 sm:px-6">
           <div>
@@ -1174,6 +1288,8 @@ export function StageShell({ session }: { session: StoredSession }) {
       <AccusationModal
         open={accusationOpen}
         caseView={caseView}
+        ledger={ledger}
+        hypothesisLinks={hypothesisLinks}
         disabled={busy || engineUnavailable}
         onClose={() => setAccusationOpen(false)}
         onSubmit={submitAccusation}

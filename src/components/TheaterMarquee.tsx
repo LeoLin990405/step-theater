@@ -9,7 +9,7 @@ interface TheaterMarqueeProps {
   loading: boolean;
   openingId?: string | null;
   careerStamps?: Record<string, CaseCareerStamp>;
-  onEnterCase: (summary: PublicCaseSummary) => void;
+  onEnterCase: (summary: PublicCaseSummary, options?: { forceNew?: boolean }) => void;
 }
 
 function formatCareerStamp(stamp: CaseCareerStamp): { label: string; tone: string } {
@@ -98,20 +98,33 @@ export function TheaterMarquee({
                 <p className="mb-4 mt-4 text-sm text-muted-chalk">
                   {summary.suspectCount} suspects · {summary.clueCount} clues · {summary.estimatedMinutes} min
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onEnterCase(summary)}
-                  disabled={openingId === summary.id}
-                  className="mt-auto w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
-                >
-                  {openingId === summary.id
-                    ? "Raising the curtain..."
-                    : stamp?.resumableTurn !== undefined
-                      ? `Resume Stage (Turn ${String(stamp.resumableTurn).padStart(2, "0")})`
-                      : stamp?.status === "in_progress"
-                        ? `Resume Stage (Turn ${String(stamp.turn).padStart(2, "0")})`
-                        : "Enter Stage"}
-                </button>
+                <div className="mt-auto flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onEnterCase(summary)}
+                    disabled={openingId === summary.id}
+                    className="flex-1 bg-amber-spot px-4 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                  >
+                    {openingId === summary.id
+                      ? "Raising the curtain..."
+                      : stamp?.resumableTurn !== undefined
+                        ? `Resume Stage (Turn ${String(stamp.resumableTurn).padStart(2, "0")})`
+                        : stamp?.status === "in_progress"
+                          ? `Resume Stage (Turn ${String(stamp.turn).padStart(2, "0")})`
+                          : "Enter Stage"}
+                  </button>
+                  {(stamp?.resumableTurn !== undefined || stamp?.status === "in_progress") && (
+                    <button
+                      type="button"
+                      onClick={() => onEnterCase(summary, { forceNew: true })}
+                      disabled={openingId === summary.id}
+                      title="Start a fresh run from Turn 00"
+                      className="shrink-0 border border-stage-line px-3 py-3 text-xs font-medium text-muted-chalk hover:border-amber-spot hover:text-stage-chalk disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                    >
+                      New Run
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
             );

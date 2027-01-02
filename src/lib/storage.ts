@@ -136,7 +136,7 @@ export function createReplaySession(caseView: PublicCaseView, caseToken?: string
   return createStoredSession(replayCaseView, caseToken);
 }
 
-function isStaleSessionRegression(existing: StoredSession, incoming: StoredSession): boolean {
+export function isStaleSessionRegression(existing: StoredSession, incoming: StoredSession): boolean {
   // Terminal verdicts are irreversible: a pre-verdict snapshot must never overwrite a sealed verdict.
   if (existing.ledger.verdict && !incoming.ledger.verdict) return true;
   // Turn counter is monotonically non-decreasing.
@@ -154,6 +154,34 @@ function isStaleSessionRegression(existing: StoredSession, incoming: StoredSessi
     }
   }
   return false;
+}
+
+/**
+ * Reconciles an incoming storage snapshot (e.g. from another browser tab) against
+ * the current mounted session. Returns the incoming session only if it advances
+ * or safely updates state without regressing verdict, turn, puzzle, or evidence.
+ */
+export function reconcileStoredSession(
+  current: StoredSession,
+  incoming: StoredSession,
+): StoredSession | null {
+  if (current.sessionId !== incoming.sessionId) return null;
+  if (isStaleSessionRegression(current, incoming)) return null;
+
+  const progressAdvanced =
+    (!current.ledger.verdict && Boolean(incoming.ledger.verdict)) ||
+    incoming.ledger.turn > current.ledger.turn ||
+    (!current.ledger.puzzleSolved && incoming.ledger.puzzleSolved) ||
+    incoming.ledger.unlockedClueIds.length > current.ledger.unlockedClueIds.length ||
+    incoming.ledger.verifiedContradictionIds.length >
+      current.ledger.verifiedContradictionIds.length;
+
+  const currentRev = current.revision ?? 0;
+  const incomingRev = incoming.revision ?? 0;
+  if (progressAdvanced || incomingRev > currentRev || incoming.updatedAt > current.updatedAt) {
+    return incoming;
+  }
+  return null;
 }
 
 export function saveSessionWithResult(
@@ -327,6 +355,51 @@ export function getCaseCareerStamps(storage?: SessionStorage): Record<string, Ca
   }
 
   return stamps;
+}
+
+export interface DetectiveCareerSummary {
+  totalFlagship: number;
+  solvedFlagship: number;
+  bestAverageScore: number | null;
+  activeRuns: number;
+  forgedCount: number;
+  totalSessions: number;
+}
+
+export function getDetectiveCareerSummary(
+  flagshipCaseIds: readonly string[],
+  storage?: SessionStorage,
+): DetectiveCareerSummary {
+  const sessions = listSavedSessions(storage);
+  const stamps = getCaseCareerStamps(storage);
+  const flagshipSet = new Set(flagshipCaseIds);
+
+  let solvedFlagship = 0;
+  const scores: number[] = [];
+  for (const caseId of flagshipCaseIds) {
+    const stamp = stamps[caseId];
+    if (!stamp) continue;
+    if (stamp.status === "solved") solvedFlagship += 1;
+    if (typeof stamp.score === "number") scores.push(stamp.score);
+  }
+
+  const activeRuns = sessions.filter(
+    (session) => !session.ledger.verdict && flagshipSet.has(session.caseView.id),
+  ).length;
+  const forgedCount = sessions.filter((session) => Boolean(session.caseToken)).length;
+  const bestAverageScore =
+    scores.length > 0
+      ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length)
+      : null;
+
+  return {
+    totalFlagship: flagshipCaseIds.length,
+    solvedFlagship,
+    bestAverageScore,
+    activeRuns,
+    forgedCount,
+    totalSessions: sessions.length,
+  };
 }
 
 export function findResumableSession(caseId: string, storage?: SessionStorage): StoredSession | null {

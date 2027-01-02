@@ -13,9 +13,11 @@ import {
   createStoredSession,
   findResumableSession,
   getCaseCareerStamps,
+  getDetectiveCareerSummary,
   listSavedSessions,
   saveSession,
   type CaseCareerStamp,
+  type DetectiveCareerSummary,
   type StoredSession,
 } from "../lib/storage";
 
@@ -31,6 +33,7 @@ export default function HomePage() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [engineAvailability, setEngineAvailability] = useState<EngineAvailability>("checking");
   const [careerStamps, setCareerStamps] = useState<Record<string, CaseCareerStamp>>({});
+  const [careerSummary, setCareerSummary] = useState<DetectiveCareerSummary | null>(null);
   const [forgedSessions, setForgedSessions] = useState<StoredSession[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
@@ -40,11 +43,26 @@ export default function HomePage() {
 
   const refreshArchive = useCallback(() => {
     setCareerStamps(getCaseCareerStamps());
+    setCareerSummary(
+      getDetectiveCareerSummary(
+        cases.length > 0
+          ? cases.map((item) => item.id)
+          : ["last-signal-deck-4", "velvet-auction", "midnight-sleeper"],
+      ),
+    );
     setForgedSessions(listSavedSessions().filter((session) => Boolean(session.caseToken)).slice(0, 6));
-  }, []);
+  }, [cases]);
 
   useEffect(() => {
     refreshArchive();
+  }, [refreshArchive]);
+
+  useEffect(() => {
+    function handleStorage() {
+      refreshArchive();
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   }, [refreshArchive]);
 
   useEffect(() => {
@@ -69,7 +87,7 @@ export default function HomePage() {
     router.push(`/play/${session.sessionId}`);
   }
 
-  async function enterCase(summary: PublicCaseSummary) {
+  async function enterCase(summary: PublicCaseSummary, options?: { forceNew?: boolean }) {
     setOpeningId(summary.id);
     setError(null);
     try {
@@ -78,10 +96,12 @@ export default function HomePage() {
       if (!response.ok || !payload.caseView) {
         throw new Error(payload.message ?? "This case could not be opened.");
       }
-      const existing = findResumableSession(summary.id);
-      if (existing) {
-        routeToSession(existing);
-        return;
+      if (!options?.forceNew) {
+        const existing = findResumableSession(summary.id);
+        if (existing) {
+          routeToSession(existing);
+          return;
+        }
       }
       const session = createStoredSession(payload.caseView);
       if (!saveSession(session)) {
@@ -165,13 +185,42 @@ export default function HomePage() {
           </div>
         )}
 
+        {careerSummary && careerSummary.totalSessions > 0 && (
+          <section
+            aria-label="Detective career dossier"
+            data-career-summary="true"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-stage-line bg-stage-surface/70 px-4 py-2.5 font-mono text-xs text-muted-chalk"
+          >
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-serif text-sm text-stage-chalk">Detective dossier</span>
+              <span>
+                Flagship solved:{" "}
+                <strong className="text-amber-spot">
+                  {careerSummary.solvedFlagship}/{careerSummary.totalFlagship}
+                </strong>
+              </span>
+              {careerSummary.bestAverageScore !== null && (
+                <span>
+                  Best avg score:{" "}
+                  <strong className="text-stage-chalk">{careerSummary.bestAverageScore}/100</strong>
+                </span>
+              )}
+              <span>Active runs: {careerSummary.activeRuns}</span>
+              {careerSummary.forgedCount > 0 && (
+                <span>Forged commissions: {careerSummary.forgedCount}</span>
+              )}
+            </div>
+            <span className="text-[11px] text-muted-chalk/80">Local browser ledger</span>
+          </section>
+        )}
+
         <TheaterMarquee
           cases={cases}
           loading={loading}
           openingId={openingId}
           careerStamps={careerStamps}
-          onEnterCase={(summary) => {
-            void enterCase(summary);
+          onEnterCase={(summary, options) => {
+            void enterCase(summary, options);
           }}
         />
 
