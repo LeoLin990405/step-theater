@@ -125,46 +125,29 @@ module step_theater_v2 {
     clientVisibleSecrets' = clientVisibleSecrets,
   }
 
-  // Matches gradeAccusation: right culprit + >=1 unlocked supporting contradiction clue.
-  action accuseSolved = all {
-    not(verdictSealed),
-    unlockedClues.contains(1) or unlockedClues.contains(PuzzleRewardClue),
-    turn' = turn,
-    outcome' = "solved",
-    verdictSealed' = true,
-    unlockedClues' = unlockedClues,
-    puzzleSolved' = puzzleSolved,
-    verifiedContradictions' = verifiedContradictions,
-    composure' = composure,
-    presentedClueId' = presentedClueId,
-    clientVisibleSecrets' = Set("hiddenTruth"),
-  }
-
-  // Matches gradeAccusation: right culprit with 0 clues OR wrong culprit with >=1 clue.
-  action accusePartial = all {
-    not(verdictSealed),
-    turn' = turn,
-    outcome' = "partial",
-    verdictSealed' = true,
-    unlockedClues' = unlockedClues,
-    puzzleSolved' = puzzleSolved,
-    verifiedContradictions' = verifiedContradictions,
-    composure' = composure,
-    presentedClueId' = presentedClueId,
-    clientVisibleSecrets' = Set("hiddenTruth"),
-  }
-
-  action accuseCold = all {
-    not(verdictSealed),
-    turn' = turn,
-    outcome' = "cold_case",
-    verdictSealed' = true,
-    unlockedClues' = unlockedClues,
-    puzzleSolved' = puzzleSolved,
-    verifiedContradictions' = verifiedContradictions,
-    composure' = composure,
-    presentedClueId' = presentedClueId,
-    clientVisibleSecrets' = Set("hiddenTruth"),
+  // Input-parameterized accusation matching production gradeAccusation:
+  // outcome is computed deterministically from (accusedCulprit, submittedClues ∩ unlockedClues).
+  action accuse = {
+    nondet accusedCulprit = oneOf(Set(true, false))
+    nondet submittedClues = oneOf(Set(Set(), Set(1), Set(2), Set(3), Set(4), Set(1, 3)))
+    val validSubmitted = submittedClues.intersect(unlockedClues)
+    val hasCovered = validSubmitted.contains(1) or validSubmitted.contains(PuzzleRewardClue)
+    val computedOutcome =
+      if (accusedCulprit and hasCovered) "solved"
+      else if (accusedCulprit or hasCovered) "partial"
+      else "cold_case"
+    all {
+      not(verdictSealed),
+      turn' = turn,
+      outcome' = computedOutcome,
+      verdictSealed' = true,
+      unlockedClues' = unlockedClues,
+      puzzleSolved' = puzzleSolved,
+      verifiedContradictions' = verifiedContradictions,
+      composure' = composure,
+      presentedClueId' = presentedClueId,
+      clientVisibleSecrets' = Set("hiddenTruth"),
+    }
   }
 
   action replayCase = all {
@@ -186,9 +169,7 @@ module step_theater_v2 {
     adversarialLlmContradiction,
     adversarialLlmComposure,
     solvePuzzle,
-    accuseSolved,
-    accusePartial,
-    accuseCold,
+    accuse,
     replayCase,
   }
 
@@ -201,6 +182,8 @@ module step_theater_v2 {
   val invTurnBounds = turn >= 0 and turn <= MaxTurns
   val invSecretIsolation = not(verdictSealed) implies clientVisibleSecrets.size() == 0
   val invVerdictTerminal = verdictSealed implies outcome != "open"
+  val invSolvedRequiresEvidence =
+    (outcome == "solved") implies (unlockedClues.contains(1) or unlockedClues.contains(PuzzleRewardClue))
 
   val invAll = and(
     invPuzzleGate,
@@ -209,12 +192,14 @@ module step_theater_v2 {
     invComposureBounds,
     invTurnBounds,
     invSecretIsolation,
-    invVerdictTerminal
+    invVerdictTerminal,
+    invSolvedRequiresEvidence
   )
 
   // Expected-failure reachability witnesses: each becomes false only after
   // the corresponding concrete state is genuinely reached.
   val witnessNoSolved = outcome != "solved"
   val witnessNoPartial = outcome != "partial"
+  val witnessNoColdCase = outcome != "cold_case"
   val witnessNoPuzzleSolved = not(puzzleSolved)
 }

@@ -2,7 +2,8 @@
   "project": "step-theater",
   "domain": "interactive-mystery-state-machine",
   "expect_fail": [
-    "step_theater_v1.qnt"
+    "step_theater_v1.qnt",
+    "verify_verdict_z3_v1_witness.py"
   ],
   "expect_fail_invariants": {
     "step_theater_v1.qnt": [
@@ -13,6 +14,7 @@
     "step_theater_v2.qnt": [
       "witnessNoSolved",
       "witnessNoPartial",
+      "witnessNoColdCase",
       "witnessNoPuzzleSolved"
     ]
   },

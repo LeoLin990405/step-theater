@@ -1,6 +1,10 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { checkVerifyFreshness } from "../scripts/check-verify-freshness";
 import { getFlagshipCase } from "../src/cases";
 import { DirectorInspectorDrawer } from "../src/components/DirectorInspectorDrawer";
 import { TheaterMarquee } from "../src/components/TheaterMarquee";
@@ -477,5 +481,26 @@ describe("Phase 10 — Task 45 usage carry, timeline overlaps, hard puzzle kind,
     );
     expect(html).toContain("Solved · 100/100");
     expect(html).toContain("Resume Stage (Turn 02)");
+  });
+
+  it("#26 rejects a swapped verification_report.json even when vf-sources.sha256 is untouched", () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), "step-theater-attest-"));
+    try {
+      cpSync(join(process.cwd(), "verify"), join(tempRoot, "verify"), { recursive: true });
+      cpSync(join(process.cwd(), "src"), join(tempRoot, "src"), { recursive: true });
+      expect(checkVerifyFreshness(tempRoot)).toEqual({ ok: true, errors: [] });
+
+      // Tamper only with verification_report.json (keep verdict: "pass" and same check count, tweak timestamp)
+      const reportPath = join(tempRoot, "verify", "verification_report.json");
+      const tampered = JSON.parse(readFileSync(reportPath, "utf8")) as Record<string, unknown>;
+      tampered.timestamp = "2020-01-01T00:00:00.000Z";
+      writeFileSync(reportPath, JSON.stringify(tampered, null, 2), "utf8");
+
+      const result = checkVerifyFreshness(tempRoot);
+      expect(result.ok).toBe(false);
+      expect(result.errors.some((err) => err.includes("vf-attestation.json"))).toBe(true);
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 });

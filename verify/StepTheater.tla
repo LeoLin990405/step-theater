@@ -98,32 +98,23 @@ SolvePuzzle ==
   /\ UNCHANGED <<turn, verifiedContradictions, composure, presentedClueId,
                  outcome, verdictSealed, clientVisibleSecrets>>
 
-\* Matches gradeAccusation: right culprit + >=1 unlocked supporting contradiction clue.
-AccuseSolved ==
-  /\ ~verdictSealed
-  /\ \E k \in ContradictionIds : ContradictionClue(k) \in unlockedClues
-  /\ outcome' = "solved"
-  /\ verdictSealed' = TRUE
-  /\ clientVisibleSecrets' = {"hiddenTruth"}
-  /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                 composure, presentedClueId>>
-
-\* Matches gradeAccusation: right culprit with 0 clues OR wrong culprit with >=1 clue.
-AccusePartial ==
-  /\ ~verdictSealed
-  /\ outcome' = "partial"
-  /\ verdictSealed' = TRUE
-  /\ clientVisibleSecrets' = {"hiddenTruth"}
-  /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                 composure, presentedClueId>>
-
-AccuseCold ==
-  /\ ~verdictSealed
-  /\ outcome' = "cold_case"
-  /\ verdictSealed' = TRUE
-  /\ clientVisibleSecrets' = {"hiddenTruth"}
-  /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                 composure, presentedClueId>>
+\* Input-parameterized accusation matching production gradeAccusation:
+\* outcome is computed deterministically from (accusedCulprit, submittedClues \cap unlockedClues)
+\* rather than chosen directly by separate outcome actions.
+Accuse ==
+  \E accusedCulprit \in BOOLEAN, submittedClues \in SUBSET ClueIds :
+    LET validSubmitted == submittedClues \cap unlockedClues
+        covered == { k \in ContradictionIds : ContradictionClue(k) \in validSubmitted }
+        computedOutcome ==
+          IF accusedCulprit /\ covered # {} THEN "solved"
+          ELSE IF accusedCulprit \/ covered # {} THEN "partial"
+          ELSE "cold_case"
+    IN /\ ~verdictSealed
+       /\ outcome' = computedOutcome
+       /\ verdictSealed' = TRUE
+       /\ clientVisibleSecrets' = {"hiddenTruth"}
+       /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
+                      composure, presentedClueId>>
 
 ReplayCase ==
   /\ verdictSealed
@@ -143,9 +134,7 @@ Next ==
   \/ AdversarialLlmContradiction
   \/ AdversarialLlmComposure
   \/ SolvePuzzle
-  \/ AccuseSolved
-  \/ AccusePartial
-  \/ AccuseCold
+  \/ Accuse
   \/ ReplayCase
 
 Spec == Init /\ [][Next]_vars
@@ -168,6 +157,9 @@ InvPresentedClueUnlocked ==
 
 InvVerdictTerminal == verdictSealed => outcome # "open"
 
+InvSolvedRequiresEvidence ==
+  (outcome = "solved") => (\E k \in ContradictionIds : ContradictionClue(k) \in unlockedClues)
+
 InvAll ==
   /\ InvSecretIsolation
   /\ InvPuzzleGate
@@ -176,5 +168,6 @@ InvAll ==
   /\ InvContradictionRequiresUnlockedClue
   /\ InvPresentedClueUnlocked
   /\ InvVerdictTerminal
+  /\ InvSolvedRequiresEvidence
 
 =============================================================================

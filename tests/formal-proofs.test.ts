@@ -23,9 +23,18 @@ describe("formal proof summary", () => {
     expect(report.verdict).toBe("pass");
     expect(report.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(Number.isNaN(Date.parse(report.timestamp))).toBe(false);
-    expect(report.checks.length).toBeGreaterThanOrEqual(15);
+    expect(report.checks.length).toBeGreaterThanOrEqual(17);
     expect(report.checks.every((check) => check.passed)).toBe(true);
     expect(report.checks.filter((check) => !check.passed)).toHaveLength(0);
+    expect(
+      report.checks.some(
+        (check) =>
+          check.tool === "z3" &&
+          check.target === "verify_verdict_z3_v1_witness.py" &&
+          check.expected_fail &&
+          check.passed,
+      ),
+    ).toBe(true);
     expect(checkVerifyFreshness()).toEqual({ ok: true, errors: [] });
   });
 
@@ -55,7 +64,7 @@ describe("formal proof summary", () => {
     );
     expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBeGreaterThan(2000);
     const expectedWitnesses = report.checks.filter((check) => check.expected_fail).length;
-    expect(expectedWitnesses).toBeGreaterThanOrEqual(6);
+    expect(expectedWitnesses).toBeGreaterThanOrEqual(9);
     expect(FORMAL_PROOF_SUMMARY.witnesses).toMatchObject({
       passed: expectedWitnesses,
       total: expectedWitnesses,
@@ -81,13 +90,20 @@ describe("formal proof summary", () => {
     expect(boundaries).toContain("Concurrency and deployment");
   });
 
-  it("keeps docs/SPEC.md and docs/DESIGN.md synchronized with all flagship cases and themes (#32)", () => {
+  it("keeps docs/SPEC.md, docs/DESIGN.md, docs/FORMAL_VERIFICATION.md, and README.md synchronized (#32, S02)", () => {
     const specText = readFileSync(new URL("../docs/SPEC.md", import.meta.url), "utf8");
     const designText = readFileSync(new URL("../docs/DESIGN.md", import.meta.url), "utf8");
+    const formalDoc = readFileSync(new URL("../docs/FORMAL_VERIFICATION.md", import.meta.url), "utf8");
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
     for (const summary of listFlagshipSummaries()) {
       expect(specText).toContain(summary.theme);
       expect(designText).toContain(summary.title);
     }
+    const tlcFormatted = FORMAL_PROOF_SUMMARY.tlcDistinctStates.toLocaleString("en-US");
+    expect(formalDoc).toContain(tlcFormatted);
+    expect(formalDoc).toContain(FORMAL_PROOF_SUMMARY.witnesses.label);
+    expect(readme).toContain(tlcFormatted);
+    expect(readme).toContain(FORMAL_PROOF_SUMMARY.witnesses.label);
   });
 
   it("never exposes case secrets through the formal proof summary", () => {
