@@ -655,8 +655,10 @@ def test_live_storage_monotonic_cas(case_idx: int, steps: list[dict[str, Any]]) 
     max_turn = 0
     puzzle_solved = False
     max_rev = 1
+    writer_base_rev = [1, 1]
 
-    for entry in trace:
+    for step, entry in zip(steps, trace):
+        writer = step["writer"]
         if entry["op"] == "delete":
             assert entry["deleted"] is True
             was_deleted = True
@@ -671,6 +673,25 @@ def test_live_storage_monotonic_cas(case_idx: int, steps: list[dict[str, Any]]) 
             continue
 
         assert entry["deleted"] is False
+        if entry["op"] == "read":
+            writer_base_rev[writer] = entry["revision"]
+            continue
+
+        # Explicit stale-revision enforcement (closes R4-M1 in live Hypothesis):
+        # if writer's baseRevision does not equal current revision, commit MUST fail with "conflict".
+        if writer_base_rev[writer] != max_rev:
+            assert entry["accepted"] is False
+            assert entry["reason"] == "conflict"
+            assert entry["revision"] == max_rev
+        else:
+            if entry["accepted"]:
+                assert entry["revision"] == max_rev + 1
+                max_rev = entry["revision"]
+                writer_base_rev[writer] = max_rev
+            else:
+                assert entry["reason"] in {"conflict", "stale"}
+                assert entry["revision"] == max_rev
+
         # Verdict is terminal and its outcome is immutable forever
         if sealed_outcome is not None:
             assert entry["storedVerdictOutcome"] == sealed_outcome
@@ -686,13 +707,6 @@ def test_live_storage_monotonic_cas(case_idx: int, steps: list[dict[str, Any]]) 
             puzzle_solved = True
 
         assert entry["revision"] >= max_rev
-        if entry["op"] != "read":
-            if entry["accepted"]:
-                assert entry["revision"] == max_rev + 1
-                max_rev = entry["revision"]
-            else:
-                assert entry["reason"] in {"conflict", "stale"}
-                assert entry["revision"] == max_rev
 
 
 @settings(max_examples=100, deadline=None, derandomize=True)

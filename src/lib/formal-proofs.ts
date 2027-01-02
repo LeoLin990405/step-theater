@@ -73,8 +73,10 @@ const quint = findCheck("quint:invAll", "step_theater_v2.qnt");
 const hypothesis = findCheck("hypothesis", "test_hypothesis_live.py");
 const witnessChecks = report.checks.filter((check) => check.expected_fail);
 const passedWitnesses = witnessChecks.filter((check) => check.passed).length;
-const tlcStateMatch = tlc?.stdout_tail.match(/(\d+) distinct states found/);
-const tlcDistinctStates = tlcStateMatch ? Number(tlcStateMatch[1]) : 0;
+const tlcStateMatch =
+  tlc?.stdout_tail.match(/states generated,\s*([\d,]+)\s+distinct states found/) ??
+  [...(tlc?.stdout_tail.matchAll(/([\d,]+)\s+distinct states found/g) ?? [])].at(-1);
+const tlcDistinctStates = tlcStateMatch ? Number(tlcStateMatch[1].replace(/,/g, "")) : 0;
 const failedChecks = report.checks.filter((check) => !check.passed).length;
 
 export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
@@ -116,7 +118,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       id: "tla",
       name: "TLA+ TLC",
       verdict: "MODEL_CHECKED_EXHAUSTIVE",
-      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with two-writer expectedRevision CAS, action property PropMonotonicStorage, biconditional InvAccuseExact, turn-neutral puzzle solving, and deadlock checking enabled.`,
+      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with two-writer expectedRevision CAS, PropMonotonicStorage, PropStaleRevisionMustReject, raw-input InvAccuseExact, turn-neutral puzzle solving, and deadlock checking enabled.`,
       status: statusOf(tlc),
     },
     {
@@ -124,7 +126,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       name: "Quint",
       verdict: "FUZZED_ZERO_VIOLATIONS",
       evidence:
-        "500 randomized samples × 25 steps over the two-writer expectedRevision CAS state machine with biconditional invAccuseExact, step-monotonic invStepMonotonicity, non-tautological secret isolation, and 5 reachability witnesses.",
+        "500 randomized samples × 25 steps over the two-writer expectedRevision CAS state machine with raw-input invAccuseExact, invStepMonotonicity, invStaleRevisionMustReject, non-tautological secret isolation, and 6 reachability witnesses.",
       status: statusOf(quint),
     },
     {

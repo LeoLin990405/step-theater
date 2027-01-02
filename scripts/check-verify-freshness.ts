@@ -27,6 +27,7 @@ export const TRACKED_VERIFY_FILES = [
   "src/lib/schema.ts",
   "src/lib/sealed-token.ts",
   "src/lib/secret-leak-guard.ts",
+  "src/lib/session-idb.ts",
   "src/lib/storage.ts",
   "src/lib/verdict.ts",
 ] as const;

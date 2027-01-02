@@ -1,7 +1,7 @@
 // Hardened Step Theater Continuity Guard + Two-Writer Expected-Revision Storage CAS.
-// All invariants are derived from concrete ledger & writer state, never constant tautologies.
-// Includes biconditional accusation soundness (invAccuseExact) and step-level monotonic
-// storage preservation (invStepMonotonicity) across concurrent writers.
+// Includes independent raw-input accusation soundness (invAccuseExact, closes R3-07 & R4-M2),
+// step-level monotonic preservation (invStepMonotonicity, closes R3-06), and explicit
+// stale-revision rejection enforcement (invStaleRevisionMustReject + witnessNoStaleRevBlocked, closes R4-M1).
 module step_theater_v2 {
   pure val MaxTurns = 4
   pure val MaxRevisions = 8
@@ -24,16 +24,20 @@ module step_theater_v2 {
   var clientVisibleSecrets: Set[str]
   var revision: int
   var accuseSubmittedCulprit: bool
-  var accuseValidCovered: bool
+  var accuseSubmittedClues: Set[int]
+  var accuseUnlockedAtVerdict: Set[int]
   var writerKind: str
   var writerBaseRev: int
   var staleWritesBlocked: int
-  // Step-transition history for monotonic preservation invariant (closes R3-06 in Quint):
+  var staleRevBlockedCount: int
+  // Step-transition history for monotonic preservation & stale-revision rejection invariants:
   var prevTurn: int
   var prevPuzzleSolved: bool
   var prevVerdictSealed: bool
   var prevOutcome: str
   var prevRevision: int
+  var prevWriterKind: str
+  var prevWriterBaseRev: int
   var lastWasReplay: bool
 
   action init = all {
@@ -48,15 +52,19 @@ module step_theater_v2 {
     clientVisibleSecrets' = Set(),
     revision' = 1,
     accuseSubmittedCulprit' = false,
-    accuseValidCovered' = false,
+    accuseSubmittedClues' = Set(),
+    accuseUnlockedAtVerdict' = Set(),
     writerKind' = "none",
     writerBaseRev' = 0,
     staleWritesBlocked' = 0,
+    staleRevBlockedCount' = 0,
     prevTurn' = 0,
     prevPuzzleSolved' = false,
     prevVerdictSealed' = false,
     prevOutcome' = "open",
     prevRevision' = 1,
+    prevWriterKind' = "none",
+    prevWriterBaseRev' = 0,
     lastWasReplay' = true,
   }
 
@@ -79,15 +87,19 @@ module step_theater_v2 {
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
       accuseSubmittedCulprit' = accuseSubmittedCulprit,
-      accuseValidCovered' = accuseValidCovered,
+      accuseSubmittedClues' = accuseSubmittedClues,
+      accuseUnlockedAtVerdict' = accuseUnlockedAtVerdict,
       writerKind' = writerKind,
       writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      staleRevBlockedCount' = staleRevBlockedCount,
       prevTurn' = turn,
       prevPuzzleSolved' = puzzleSolved,
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
@@ -109,15 +121,19 @@ module step_theater_v2 {
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
       accuseSubmittedCulprit' = accuseSubmittedCulprit,
-      accuseValidCovered' = accuseValidCovered,
+      accuseSubmittedClues' = accuseSubmittedClues,
+      accuseUnlockedAtVerdict' = accuseUnlockedAtVerdict,
       writerKind' = writerKind,
       writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      staleRevBlockedCount' = staleRevBlockedCount,
       prevTurn' = turn,
       prevPuzzleSolved' = puzzleSolved,
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
@@ -142,15 +158,19 @@ module step_theater_v2 {
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
       accuseSubmittedCulprit' = accuseSubmittedCulprit,
-      accuseValidCovered' = accuseValidCovered,
+      accuseSubmittedClues' = accuseSubmittedClues,
+      accuseUnlockedAtVerdict' = accuseUnlockedAtVerdict,
       writerKind' = writerKind,
       writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      staleRevBlockedCount' = staleRevBlockedCount,
       prevTurn' = turn,
       prevPuzzleSolved' = puzzleSolved,
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
@@ -175,15 +195,19 @@ module step_theater_v2 {
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
       accuseSubmittedCulprit' = accuseSubmittedCulprit,
-      accuseValidCovered' = accuseValidCovered,
+      accuseSubmittedClues' = accuseSubmittedClues,
+      accuseUnlockedAtVerdict' = accuseUnlockedAtVerdict,
       writerKind' = writerKind,
       writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      staleRevBlockedCount' = staleRevBlockedCount,
       prevTurn' = turn,
       prevPuzzleSolved' = puzzleSolved,
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
@@ -204,20 +228,24 @@ module step_theater_v2 {
     verdictSealed' = verdictSealed,
     clientVisibleSecrets' = clientVisibleSecrets,
     accuseSubmittedCulprit' = accuseSubmittedCulprit,
-    accuseValidCovered' = accuseValidCovered,
+    accuseSubmittedClues' = accuseSubmittedClues,
+    accuseUnlockedAtVerdict' = accuseUnlockedAtVerdict,
     writerKind' = writerKind,
     writerBaseRev' = writerBaseRev,
     staleWritesBlocked' = staleWritesBlocked,
+    staleRevBlockedCount' = staleRevBlockedCount,
     prevTurn' = turn,
     prevPuzzleSolved' = puzzleSolved,
     prevVerdictSealed' = verdictSealed,
     prevOutcome' = outcome,
     prevRevision' = revision,
+    prevWriterKind' = writerKind,
+    prevWriterBaseRev' = writerBaseRev,
     lastWasReplay' = false,
   }
 
-  // Input-parameterized accusation matching production gradeAccusation:
-  // records concrete inputs so invAccuseExact verifies biconditional soundness.
+  // Records RAW submittedClues and unlockedClues so invAccuseExact independently
+  // recomputes coverage without sharing intermediate filtered sets (closes R4-M2).
   action accuse = {
     nondet accusedCulprit = oneOf(Set(true, false))
     nondet submittedClues = oneOf(Set(Set(), Set(1), Set(2), Set(3), Set(4), Set(1, 3)))
@@ -235,7 +263,8 @@ module step_theater_v2 {
       outcome' = computedOutcome,
       verdictSealed' = true,
       accuseSubmittedCulprit' = accusedCulprit,
-      accuseValidCovered' = hasCovered,
+      accuseSubmittedClues' = submittedClues,
+      accuseUnlockedAtVerdict' = unlockedClues,
       unlockedClues' = unlockedClues,
       puzzleSolved' = puzzleSolved,
       verifiedContradictions' = verifiedContradictions,
@@ -245,11 +274,14 @@ module step_theater_v2 {
       writerKind' = writerKind,
       writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      staleRevBlockedCount' = staleRevBlockedCount,
       prevTurn' = turn,
       prevPuzzleSolved' = puzzleSolved,
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
@@ -273,21 +305,26 @@ module step_theater_v2 {
       clientVisibleSecrets' = clientVisibleSecrets,
       revision' = revision,
       accuseSubmittedCulprit' = accuseSubmittedCulprit,
-      accuseValidCovered' = accuseValidCovered,
+      accuseSubmittedClues' = accuseSubmittedClues,
+      accuseUnlockedAtVerdict' = accuseUnlockedAtVerdict,
       staleWritesBlocked' = staleWritesBlocked,
+      staleRevBlockedCount' = staleRevBlockedCount,
       prevTurn' = turn,
       prevPuzzleSolved' = puzzleSolved,
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
 
-  // Second concurrent tab attempts serialized expectedRevision CAS commit.
+  // Second concurrent tab attempts atomic expectedRevision CAS commit.
   action commitConcurrentWriterCAS = {
+    val staleRev = writerBaseRev != revision
     val conflicted =
-      writerBaseRev != revision or verdictSealed or revision >= MaxRevisions or
+      staleRev or verdictSealed or revision >= MaxRevisions or
       (writerKind == "turn" and turn >= MaxTurns)
     all {
       writerKind != "none",
@@ -298,9 +335,11 @@ module step_theater_v2 {
       outcome' = if (not(conflicted) and writerKind == "accuse_partial") "partial" else outcome,
       verdictSealed' = if (not(conflicted) and writerKind == "accuse_partial") true else verdictSealed,
       accuseSubmittedCulprit' = if (not(conflicted) and writerKind == "accuse_partial") true else accuseSubmittedCulprit,
-      accuseValidCovered' = if (not(conflicted) and writerKind == "accuse_partial") false else accuseValidCovered,
+      accuseSubmittedClues' = if (not(conflicted) and writerKind == "accuse_partial") Set() else accuseSubmittedClues,
+      accuseUnlockedAtVerdict' = if (not(conflicted) and writerKind == "accuse_partial") unlockedClues else accuseUnlockedAtVerdict,
       clientVisibleSecrets' = if (not(conflicted) and writerKind == "accuse_partial") Set("hiddenTruth") else clientVisibleSecrets,
       staleWritesBlocked' = if (conflicted) staleWritesBlocked + 1 else staleWritesBlocked,
+      staleRevBlockedCount' = if (staleRev) staleRevBlockedCount + 1 else staleRevBlockedCount,
       unlockedClues' = unlockedClues,
       puzzleSolved' = puzzleSolved,
       verifiedContradictions' = verifiedContradictions,
@@ -311,6 +350,8 @@ module step_theater_v2 {
       prevVerdictSealed' = verdictSealed,
       prevOutcome' = outcome,
       prevRevision' = revision,
+      prevWriterKind' = writerKind,
+      prevWriterBaseRev' = writerBaseRev,
       lastWasReplay' = false,
     }
   }
@@ -329,15 +370,19 @@ module step_theater_v2 {
     clientVisibleSecrets' = Set(),
     revision' = 1,
     accuseSubmittedCulprit' = false,
-    accuseValidCovered' = false,
+    accuseSubmittedClues' = Set(),
+    accuseUnlockedAtVerdict' = Set(),
     writerKind' = "none",
     writerBaseRev' = 0,
     staleWritesBlocked' = staleWritesBlocked,
+    staleRevBlockedCount' = staleRevBlockedCount,
     prevTurn' = turn,
     prevPuzzleSolved' = puzzleSolved,
     prevVerdictSealed' = verdictSealed,
     prevOutcome' = outcome,
     prevRevision' = revision,
+    prevWriterKind' = writerKind,
+    prevWriterBaseRev' = writerBaseRev,
     lastWasReplay' = true,
   }
 
@@ -363,15 +408,19 @@ module step_theater_v2 {
   val invSecretIsolation = not(verdictSealed) implies clientVisibleSecrets.size() == 0
   val invVerdictTerminal = verdictSealed implies outcome != "open"
 
-  // Necessary-and-sufficient biconditional accusation soundness (closes R3-07).
-  val invAccuseExact =
+  // Independent biconditional accusation soundness computed directly from raw
+  // submittedClues intersected with unlockedClues at verdict time (closes R3-07 & R4-M2).
+  val invAccuseExact = {
+    val validAtVerdict = accuseSubmittedClues.intersect(accuseUnlockedAtVerdict)
+    val independentCovered = validAtVerdict.contains(1) or validAtVerdict.contains(PuzzleRewardClue)
     verdictSealed implies and(
-      (outcome == "solved") == (accuseSubmittedCulprit and accuseValidCovered),
+      (outcome == "solved") == (accuseSubmittedCulprit and independentCovered),
       (outcome == "partial") ==
-        ((accuseSubmittedCulprit and not(accuseValidCovered)) or
-         (not(accuseSubmittedCulprit) and accuseValidCovered)),
-      (outcome == "cold_case") == (not(accuseSubmittedCulprit) and not(accuseValidCovered))
+        ((accuseSubmittedCulprit and not(independentCovered)) or
+         (not(accuseSubmittedCulprit) and independentCovered)),
+      (outcome == "cold_case") == (not(accuseSubmittedCulprit) and not(independentCovered))
     )
+  }
 
   // Step-level monotonic preservation across concurrent writers (closes R3-06).
   val invStepMonotonicity =
@@ -380,6 +429,16 @@ module step_theater_v2 {
       turn >= prevTurn,
       prevPuzzleSolved implies puzzleSolved,
       revision >= prevRevision
+    )
+
+  // Explicit stale-revision rejection enforcement (closes R4-M1).
+  val invStaleRevisionMustReject =
+    (not(lastWasReplay) and prevWriterKind != "none" and writerKind == "none" and prevWriterBaseRev != prevRevision) implies and(
+      turn == prevTurn,
+      revision == prevRevision,
+      verdictSealed == prevVerdictSealed,
+      outcome == prevOutcome,
+      puzzleSolved == prevPuzzleSolved
     )
 
   val invAll = and(
@@ -391,7 +450,8 @@ module step_theater_v2 {
     invSecretIsolation,
     invVerdictTerminal,
     invAccuseExact,
-    invStepMonotonicity
+    invStepMonotonicity,
+    invStaleRevisionMustReject
   )
 
   // Expected-failure reachability witnesses: each becomes false only after
@@ -401,4 +461,5 @@ module step_theater_v2 {
   val witnessNoColdCase = outcome != "cold_case"
   val witnessNoPuzzleSolved = not(puzzleSolved)
   val witnessNoStaleBlocked = staleWritesBlocked == 0
+  val witnessNoStaleRevBlocked = staleRevBlockedCount == 0
 }

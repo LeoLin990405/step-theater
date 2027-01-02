@@ -23,7 +23,7 @@ describe("formal proof summary", () => {
     expect(report.verdict).toBe("pass");
     expect(report.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(Number.isNaN(Date.parse(report.timestamp))).toBe(false);
-    expect(report.checks.length).toBeGreaterThanOrEqual(19);
+    expect(report.checks.length).toBeGreaterThanOrEqual(20);
     expect(report.checks.every((check) => check.passed)).toBe(true);
     expect(report.checks.filter((check) => !check.passed)).toHaveLength(0);
     expect(
@@ -71,9 +71,9 @@ describe("formal proof summary", () => {
     expect(FORMAL_PROOF_SUMMARY.engines.find((engine) => engine.id === "lean4")?.qualifier).toBe(
       "0 sorry",
     );
-    expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBeGreaterThan(10000);
+    expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBeGreaterThan(1000000);
     const expectedWitnesses = report.checks.filter((check) => check.expected_fail).length;
-    expect(expectedWitnesses).toBeGreaterThanOrEqual(11);
+    expect(expectedWitnesses).toBeGreaterThanOrEqual(12);
     expect(FORMAL_PROOF_SUMMARY.witnesses).toMatchObject({
       passed: expectedWitnesses,
       total: expectedWitnesses,

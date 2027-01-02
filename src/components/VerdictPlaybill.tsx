@@ -18,6 +18,9 @@ interface VerdictPlaybillProps {
   turnCount: number;
   saveWarning?: string | null;
   replayError?: string | null;
+  sessionRemoved?: boolean;
+  saveCopyError?: string | null;
+  onSaveAsCopy?: () => void;
   onRetrySave?: () => void;
   onReplay: () => void;
   onHome: () => void;
@@ -38,22 +41,38 @@ export function VerdictPlaybill({
   turnCount,
   saveWarning,
   replayError,
+  sessionRemoved = false,
+  saveCopyError,
+  onSaveAsCopy,
   onRetrySave,
   onReplay,
   onHome,
 }: VerdictPlaybillProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstActionRef = useRef<HTMLButtonElement>(null);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
+  const saveCopyButtonRef = useRef<HTMLButtonElement>(null);
   const prevSaveWarningRef = useRef<string | null | undefined>(saveWarning);
+  const prevSessionRemovedRef = useRef<boolean>(sessionRemoved);
+  const [confirmLeaveUnsaved, setConfirmLeaveUnsaved] = useState(false);
   useModalFocus(true, dialogRef, SEALED_MODAL_NOOP);
 
   useEffect(() => {
     if (prevSaveWarningRef.current && !saveWarning) {
-      // Retry save succeeded and removed the Retry save button: keep focus inside the dialog (R3-09).
-      (firstActionRef.current ?? dialogRef.current)?.focus();
+      setConfirmLeaveUnsaved(false);
+      // Retry save succeeded (or switched to removed banner): keep focus inside the dialog (R3-09).
+      (saveCopyButtonRef.current ?? firstActionRef.current ?? dialogRef.current)?.focus();
     }
     prevSaveWarningRef.current = saveWarning;
   }, [saveWarning]);
+
+  useEffect(() => {
+    if (!prevSessionRemovedRef.current && sessionRemoved) {
+      setConfirmLeaveUnsaved(false);
+      saveCopyButtonRef.current?.focus();
+    }
+    prevSessionRemovedRef.current = sessionRemoved;
+  }, [sessionRemoved]);
 
   const culprit = caseView.suspects.find((suspect) => suspect.id === verdict.culpritId);
   const contradictionTitle = (clueId: string) =>
@@ -124,7 +143,34 @@ export function VerdictPlaybill({
         data-verdict-layout="balanced"
         className="mx-auto my-6 max-w-5xl border border-amber-spot/60 bg-dossier-paper p-6 text-dossier-ink shadow-[0_30px_90px_rgba(0,0,0,.55)] sm:p-10"
       >
-        {saveWarning && (
+        {sessionRemoved && (
+          <div
+            role="alert"
+            data-verdict-session-removed="true"
+            className="mb-6 space-y-2 border border-crimson-seal bg-crimson-seal/10 px-4 py-3 text-sm text-dossier-ink"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                This session was removed in another tab. Writes to the deleted ID are disabled — save this complete verdict under a new session ID to keep it.
+              </span>
+              {onSaveAsCopy && (
+                <button
+                  ref={saveCopyButtonRef}
+                  type="button"
+                  onClick={onSaveAsCopy}
+                  className="border border-crimson-seal bg-dossier-ink px-3 py-1.5 text-xs font-medium text-dossier-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
+                >
+                  Save as new copy
+                </button>
+              )}
+            </div>
+            {saveCopyError && (
+              <p className="text-xs font-medium text-crimson-seal">{saveCopyError}</p>
+            )}
+          </div>
+        )}
+
+        {saveWarning && !sessionRemoved && (
           <div
             role="alert"
             data-verdict-save-warning="true"
@@ -133,6 +179,7 @@ export function VerdictPlaybill({
             <span>{saveWarning}</span>
             {onRetrySave && (
               <button
+                ref={retryButtonRef}
                 type="button"
                 onClick={onRetrySave}
                 className="border border-crimson-seal bg-dossier-ink px-3 py-1.5 text-xs font-medium text-dossier-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
@@ -244,10 +291,40 @@ export function VerdictPlaybill({
               {replayError}
             </p>
           )}
-          {saveWarning && (
+          {saveWarning && !sessionRemoved && (
             <p className="mb-4 text-xs text-dossier-ink/75">
-              Save your sealed verdict above before starting a replay so this outcome is not lost.
+              Save your sealed verdict above before starting a replay or leaving so this outcome is not lost.
             </p>
+          )}
+          {confirmLeaveUnsaved && saveWarning && !sessionRemoved && (
+            <div
+              role="alert"
+              data-leave-unsaved-guard="true"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 border border-crimson-seal bg-crimson-seal/10 px-4 py-3 text-sm text-dossier-ink"
+            >
+              <span>
+                Your sealed verdict for <strong>{caseView.title}</strong> is not saved yet. Leaving now will discard this verdict.
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmLeaveUnsaved(false);
+                    retryButtonRef.current?.focus();
+                  }}
+                  className="bg-dossier-ink px-3 py-1.5 text-xs font-medium text-dossier-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
+                >
+                  Stay and retry save
+                </button>
+                <button
+                  type="button"
+                  onClick={onHome}
+                  className="border border-crimson-seal px-3 py-1.5 text-xs font-medium text-crimson-seal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
+                >
+                  Discard unsaved verdict and leave
+                </button>
+              </div>
+            </div>
           )}
           {exportMessage && (
             <p role="status" className="mb-4 text-sm text-dossier-ink/70">
@@ -282,7 +359,13 @@ export function VerdictPlaybill({
           </button>
           <button
             type="button"
-            onClick={onHome}
+            onClick={() => {
+              if (saveWarning && !sessionRemoved) {
+                setConfirmLeaveUnsaved(true);
+                return;
+              }
+              onHome();
+            }}
             className="border border-dossier-ink/40 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
           >
             Return to playbill
@@ -290,7 +373,7 @@ export function VerdictPlaybill({
           <button
             type="button"
             onClick={onReplay}
-            disabled={Boolean(saveWarning)}
+            disabled={Boolean(saveWarning && !sessionRemoved)}
             className="bg-dossier-ink px-5 py-2 text-sm font-medium text-dossier-paper disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
           >
             Replay this case

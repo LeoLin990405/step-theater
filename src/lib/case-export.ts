@@ -29,7 +29,12 @@ function escapeMarkdownMultiline(value: string): string {
   }
   return normalized
     .split("\n")
-    .map((line) => line.replace(/([\\`*_[\]<>#|])/g, "\\$1").replace(/^(\s*)([-+]|(\d+)\.)(\s)/, "$1\\$2$4"))
+    .map((line) =>
+      line
+        .replace(/([\\`*_[\]<>#|])/g, "\\$1")
+        .replace(/^(\s*)([-+])(\s)/, "$1\\$2$3")
+        .replace(/^(\s*)(\d+)\.(\s)/, "$1$2\\.$3"),
+    )
     .join("  \n  ");
 }
 

@@ -17,7 +17,8 @@
       "witnessNoPartial",
       "witnessNoColdCase",
       "witnessNoPuzzleSolved",
-      "witnessNoStaleBlocked"
+      "witnessNoStaleBlocked",
+      "witnessNoStaleRevBlocked"
     ]
   },
   "script_args": {

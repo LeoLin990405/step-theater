@@ -8,7 +8,6 @@ SuspectIds == {"s1", "s2", "s3"}
 ContradictionIds == {"k1", "k2"}
 DeltaSamples == {-1000, -35, -1, 0, 1, 15, 1000}
 PuzzleReward == "c3"
-WriterKinds == {"none", "turn", "accuse_partial"}
 
 InitComposure ==
   [s \in SuspectIds |->
@@ -25,14 +24,14 @@ ContradictionClue(contradictionId) ==
 VARIABLES turn, unlockedClues, puzzleSolved, verifiedContradictions,
           composure, presentedClueId, outcome, verdictSealed,
           clientVisibleSecrets, revision, sessionEpoch,
-          accuseSubmittedCulprit, accuseValidCovered,
-          writerKind, writerBaseRev, staleBlockedCount
+          accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+          writerKind, writerBaseRev, staleRevBlocked
 
 vars == <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
           composure, presentedClueId, outcome, verdictSealed,
           clientVisibleSecrets, revision, sessionEpoch,
-          accuseSubmittedCulprit, accuseValidCovered,
-          writerKind, writerBaseRev, staleBlockedCount>>
+          accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+          writerKind, writerBaseRev, staleRevBlocked>>
 
 Init ==
   /\ turn = 0
@@ -47,10 +46,11 @@ Init ==
   /\ revision = 1
   /\ sessionEpoch = 0
   /\ accuseSubmittedCulprit = FALSE
-  /\ accuseValidCovered = FALSE
+  /\ accuseSubmittedClues = {}
+  /\ accuseUnlockedAtVerdict = {}
   /\ writerKind = "none"
   /\ writerBaseRev = 0
-  /\ staleBlockedCount = 0
+  /\ staleRevBlocked = 0
 
 AdversarialLlmUnlock ==
   \E clue \in ClueIds \ {"c1"} :
@@ -66,8 +66,8 @@ AdversarialLlmUnlock ==
     /\ UNCHANGED <<puzzleSolved, verifiedContradictions, composure,
                    presentedClueId, outcome, verdictSealed,
                    clientVisibleSecrets, sessionEpoch,
-                   accuseSubmittedCulprit, accuseValidCovered,
-                   writerKind, writerBaseRev, staleBlockedCount>>
+                   accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+                   writerKind, writerBaseRev, staleRevBlocked>>
 
 AdversarialClientPresent ==
   \E clue \in ClueIds :
@@ -79,8 +79,8 @@ AdversarialClientPresent ==
     /\ presentedClueId' = IF clue \in unlockedClues THEN clue ELSE ""
     /\ UNCHANGED <<unlockedClues, puzzleSolved, verifiedContradictions,
                    composure, outcome, verdictSealed, clientVisibleSecrets,
-                   sessionEpoch, accuseSubmittedCulprit, accuseValidCovered,
-                   writerKind, writerBaseRev, staleBlockedCount>>
+                   sessionEpoch, accuseSubmittedCulprit, accuseSubmittedClues,
+                   accuseUnlockedAtVerdict, writerKind, writerBaseRev, staleRevBlocked>>
 
 AdversarialLlmContradiction ==
   \E contradictionId \in ContradictionIds :
@@ -98,8 +98,8 @@ AdversarialLlmContradiction ==
        /\ UNCHANGED <<unlockedClues, puzzleSolved, composure,
                       presentedClueId, outcome, verdictSealed,
                       clientVisibleSecrets, sessionEpoch,
-                      accuseSubmittedCulprit, accuseValidCovered,
-                      writerKind, writerBaseRev, staleBlockedCount>>
+                      accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+                      writerKind, writerBaseRev, staleRevBlocked>>
 
 AdversarialLlmComposure ==
   \E suspectId \in SuspectIds, rawDelta \in DeltaSamples :
@@ -115,8 +115,8 @@ AdversarialLlmComposure ==
     /\ UNCHANGED <<unlockedClues, puzzleSolved, verifiedContradictions,
                    presentedClueId, outcome, verdictSealed,
                    clientVisibleSecrets, sessionEpoch,
-                   accuseSubmittedCulprit, accuseValidCovered,
-                   writerKind, writerBaseRev, staleBlockedCount>>
+                   accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+                   writerKind, writerBaseRev, staleRevBlocked>>
 
 \* Turn-neutral deterministic puzzle solve (allowed even when turn = MaxTurns).
 SolvePuzzle ==
@@ -128,12 +128,12 @@ SolvePuzzle ==
   /\ unlockedClues' = unlockedClues \cup {PuzzleReward}
   /\ UNCHANGED <<turn, verifiedContradictions, composure, presentedClueId,
                  outcome, verdictSealed, clientVisibleSecrets, sessionEpoch,
-                 accuseSubmittedCulprit, accuseValidCovered,
-                 writerKind, writerBaseRev, staleBlockedCount>>
+                 accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+                 writerKind, writerBaseRev, staleRevBlocked>>
 
 \* Input-parameterized accusation matching production gradeAccusation:
-\* outcome is computed deterministically from (accusedCulprit, submittedClues \cap unlockedClues)
-\* and concrete inputs are recorded so InvAccuseExact verifies biconditional soundness.
+\* records RAW submittedClues and unlockedClues so InvAccuseExact independently
+\* recomputes coverage without sharing intermediate filtered values (closes R4-M2).
 Accuse ==
   \E accusedCulprit \in BOOLEAN, submittedClues \in SUBSET ClueIds :
     LET validSubmitted == submittedClues \cap unlockedClues
@@ -149,11 +149,12 @@ Accuse ==
        /\ verdictSealed' = TRUE
        /\ revision' = revision + 1
        /\ accuseSubmittedCulprit' = accusedCulprit
-       /\ accuseValidCovered' = hasCovered
+       /\ accuseSubmittedClues' = submittedClues
+       /\ accuseUnlockedAtVerdict' = unlockedClues
        /\ clientVisibleSecrets' = {"hiddenTruth"}
        /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
                       composure, presentedClueId, sessionEpoch,
-                      writerKind, writerBaseRev, staleBlockedCount>>
+                      writerKind, writerBaseRev, staleRevBlocked>>
 
 \* Models a second concurrent tab reading the current revision before an async API call.
 StartConcurrentWriter ==
@@ -165,22 +166,22 @@ StartConcurrentWriter ==
     /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
                    composure, presentedClueId, outcome, verdictSealed,
                    clientVisibleSecrets, revision, sessionEpoch,
-                   accuseSubmittedCulprit, accuseValidCovered, staleBlockedCount>>
+                   accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+                   staleRevBlocked>>
 
-\* Models the second tab's serialized Web-Locked expectedRevision CAS commit:
-\* - If revision advanced or verdict was sealed in the meantime, CAS rejects as conflict.
-\* - If revision still matches and unsealed, commit advances revision atomically.
+\* Models the second tab's atomic single-transaction expectedRevision CAS commit:
+\* - If writerBaseRev # revision, verdictSealed, or bounds reached, transaction rejects without mutating storage.
 CommitConcurrentWriterCAS ==
   /\ writerKind # "none"
   /\ IF writerBaseRev # revision \/ verdictSealed \/ revision >= MaxRevisions \/
         (writerKind = "turn" /\ turn >= MaxTurns)
-     THEN /\ staleBlockedCount' = 1
+     THEN /\ staleRevBlocked' = IF writerBaseRev # revision THEN 1 ELSE staleRevBlocked
           /\ writerKind' = "none"
           /\ writerBaseRev' = 0
           /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
                          composure, presentedClueId, outcome, verdictSealed,
                          clientVisibleSecrets, revision, sessionEpoch,
-                         accuseSubmittedCulprit, accuseValidCovered>>
+                         accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict>>
      ELSE IF writerKind = "turn"
      THEN /\ turn' = turn + 1
           /\ revision' = revision + 1
@@ -189,17 +190,19 @@ CommitConcurrentWriterCAS ==
           /\ UNCHANGED <<unlockedClues, puzzleSolved, verifiedContradictions,
                          composure, presentedClueId, outcome, verdictSealed,
                          clientVisibleSecrets, sessionEpoch,
-                         accuseSubmittedCulprit, accuseValidCovered, staleBlockedCount>>
+                         accuseSubmittedCulprit, accuseSubmittedClues, accuseUnlockedAtVerdict,
+                         staleRevBlocked>>
      ELSE /\ outcome' = "partial"
           /\ verdictSealed' = TRUE
           /\ revision' = revision + 1
           /\ accuseSubmittedCulprit' = TRUE
-          /\ accuseValidCovered' = FALSE
+          /\ accuseSubmittedClues' = {}
+          /\ accuseUnlockedAtVerdict' = unlockedClues
           /\ clientVisibleSecrets' = {"hiddenTruth"}
           /\ writerKind' = "none"
           /\ writerBaseRev' = 0
           /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                         composure, presentedClueId, sessionEpoch, staleBlockedCount>>
+                         composure, presentedClueId, sessionEpoch, staleRevBlocked>>
 
 \* Replay creates a brand-new sessionId (modeled by toggling sessionEpoch).
 ReplayCase ==
@@ -217,10 +220,11 @@ ReplayCase ==
   /\ clientVisibleSecrets' = {}
   /\ revision' = 1
   /\ accuseSubmittedCulprit' = FALSE
-  /\ accuseValidCovered' = FALSE
+  /\ accuseSubmittedClues' = {}
+  /\ accuseUnlockedAtVerdict' = {}
   /\ writerKind' = "none"
   /\ writerBaseRev' = 0
-  /\ staleBlockedCount' = 0
+  /\ staleRevBlocked' = 0
 
 Next ==
   \/ AdversarialLlmUnlock
@@ -253,12 +257,16 @@ InvPresentedClueUnlocked ==
 
 InvVerdictTerminal == verdictSealed => outcome # "open"
 
-\* Necessary-and-sufficient biconditional accusation soundness (closes R3-07).
+\* Necessary-and-sufficient biconditional accusation soundness computed independently
+\* from raw submitted clues intersected with unlocked clues at verdict time (closes R3-07 & R4-M2).
 InvAccuseExact ==
   verdictSealed =>
-    /\ (outcome = "solved"    <=> (accuseSubmittedCulprit /\ accuseValidCovered))
-    /\ (outcome = "partial"   <=> ((accuseSubmittedCulprit /\ ~accuseValidCovered) \/ (~accuseSubmittedCulprit /\ accuseValidCovered)))
-    /\ (outcome = "cold_case" <=> (~accuseSubmittedCulprit /\ ~accuseValidCovered))
+    LET independentCovered ==
+          \E k \in ContradictionIds :
+            ContradictionClue(k) \in (accuseSubmittedClues \cap accuseUnlockedAtVerdict)
+    IN /\ (outcome = "solved"    <=> (accuseSubmittedCulprit /\ independentCovered))
+       /\ (outcome = "partial"   <=> ((accuseSubmittedCulprit /\ ~independentCovered) \/ (~accuseSubmittedCulprit /\ independentCovered)))
+       /\ (outcome = "cold_case" <=> (~accuseSubmittedCulprit /\ ~independentCovered))
 
 InvAll ==
   /\ InvSecretIsolation
@@ -280,6 +288,18 @@ PropMonotonicStorage ==
       /\ (turn' >= turn)
       /\ (puzzleSolved => puzzleSolved')
       /\ (revision' >= revision)
+  ]_vars
+
+\* True TLA+ action property (closes R4-M1): a concurrent writer whose baseRevision
+\* does not match current storage revision MUST be rejected with zero state mutation.
+PropStaleRevisionMustReject ==
+  [][
+    (writerKind # "none" /\ writerKind' = "none" /\ writerBaseRev # revision) =>
+      /\ turn' = turn
+      /\ revision' = revision
+      /\ verdictSealed' = verdictSealed
+      /\ outcome' = outcome
+      /\ puzzleSolved' = puzzleSolved
   ]_vars
 
 =============================================================================

@@ -11,11 +11,11 @@ The authoritative machine output is [`verify/verification_report.json`](../verif
 | **Z3 SMT** | `PROVED_UNSAT` | Score bounds `0..100`, exact `100` attainability, zero score for a wrong culprit with no evidence, strict `solved > partial > cold_case` score ordering, and composure clamping. |
 | **SymPy** | `SYMBOLIC_PROVED` | Closed-form verdict monotonicity/bounds and every feasible composure-clamp branch, including the Lipschitz step bound. |
 | **Lean 4** | `PROVED_LEAN · 0 sorry` | Eight kernel-checked theorems: clamp bounds, composure step bounds, composure Lipschitz bound, verdict score bounds, `100` attainability, zero-evidence wrong score, strict tier order, and the v2 token minimum-length bound. |
-| **TLA+ TLC** | `MODEL_CHECKED_EXHAUSTIVE` | Exhaustive BFS over the configured finite state graph: **424,438 distinct states** (3,486,047 generated), two-writer `expectedRevision` CAS (`StartConcurrentWriter` / `CommitConcurrentWriterCAS`), action property `PropMonotonicStorage`, biconditional `InvAccuseExact`, turn-neutral `SolvePuzzle`, deadlock checking enabled, no invariant or temporal violations. |
-| **Quint** | `FUZZED_ZERO_VIOLATIONS` | Hardened two-writer state machine over **500 samples × 25 steps**, checking biconditional `invAccuseExact`, step-level `invStepMonotonicity`, puzzle, clue, contradiction, composure, verdict, replay, and non-tautological secret-isolation invariants. |
+| **TLA+ TLC** | `MODEL_CHECKED_EXHAUSTIVE` | Exhaustive BFS over the configured finite state graph: **2,801,302 distinct states** (5,862,911 generated), two-writer `expectedRevision` CAS (`StartConcurrentWriter` / `CommitConcurrentWriterCAS`), action properties `PropMonotonicStorage` + `PropStaleRevisionMustReject`, raw-input biconditional `InvAccuseExact`, turn-neutral `SolvePuzzle`, deadlock checking enabled, no invariant or temporal violations. |
+| **Quint** | `FUZZED_ZERO_VIOLATIONS` | Hardened two-writer state machine over **500 samples × 25 steps**, checking raw-input `invAccuseExact`, `invStepMonotonicity`, `invStaleRevisionMustReject`, puzzle, clue, contradiction, composure, verdict, replay, and non-tautological secret-isolation invariants. |
 | **Live Hypothesis** | `FUZZED_ZERO_VIOLATIONS` | 9 live-code property suites invoke the production TypeScript modules across all three flagship cases through `scripts/vf-bridge.ts` (Continuity Guard, Secret-Leak Guard v1/v2, public projection, accusation grading, v2 sealed tokens, two-writer `expectedRevision` + non-resurrection storage CAS, cross-midnight timeline overlaps, and readiness/composure bounds). |
 
-The suite also reports **`11/11 [WITN]`** expected-failure checks (automated Z3 `v1` CEGIS witness `verify_verdict_z3_v1_witness.py`, five `v1` Quint fault witnesses including `invVerdictIrreversible` for pre-CAS concurrent tab verdict erasure, and five `v2` reachability witnesses for `solved`, `partial`, `cold_case`, `puzzleSolved`, and `staleWritesBlocked`). These are not passes in the ordinary sense: each witness must fail with a concrete counterexample or reachability trace, proving that the model can detect the original bug or reach the hardened state.
+The suite also reports **`12/12 [WITN]`** expected-failure checks (automated Z3 `v1` CEGIS witness `verify_verdict_z3_v1_witness.py`, five `v1` Quint fault witnesses including `invVerdictIrreversible` for pre-CAS concurrent tab verdict erasure, and six `v2` reachability witnesses for `solved`, `partial`, `cold_case`, `puzzleSolved`, `staleWritesBlocked`, and `staleRevBlockedCount`). These are not passes in the ordinary sense: each witness must fail with a concrete counterexample or reachability trace, proving that the model can detect the original bug or reach the hardened state.
 
 ## CEGIS counterexamples caught in `verdict.ts`
 
@@ -58,9 +58,10 @@ The state models cover concrete variables rather than derived “synced” boole
 The TLA+ model explicitly distinguishes pre-verdict from post-verdict secret visibility, derives verdict outcomes from concrete inputs, and models two concurrent writers competing on `expectedRevision`:
 
 - `Init`, `ReplayCase`, and every pre-verdict action keep `clientVisibleSecrets = {}`.
-- `Accuse` quantifies over `(accusedCulprit, submittedClues)`, filters `submittedClues` to `unlockedClues`, records `(accuseSubmittedCulprit, accuseValidCovered)`, derives `outcome' \in {"solved", "partial", "cold_case"}`, and sets `clientVisibleSecrets' = {"hiddenTruth"}`.
-- `InvAccuseExact` asserts the exact necessary-and-sufficient biconditionals for `solved`, `partial`, and `cold_case`.
+- `Accuse` quantifies over `(accusedCulprit, submittedClues)`, records the raw `accuseSubmittedClues` and `accuseUnlockedAtVerdict` sets, derives `outcome' \in {"solved", "partial", "cold_case"}`, and sets `clientVisibleSecrets' = {"hiddenTruth"}`.
+- `InvAccuseExact` independently recomputes coverage from `accuseSubmittedClues \cap accuseUnlockedAtVerdict` and asserts exact biconditionals for `solved`, `partial`, and `cold_case`.
 - `PropMonotonicStorage` is a TLC action property asserting that within the same session (`sessionEpoch' = sessionEpoch`), a sealed verdict is irreversible and its outcome is immutable, `turn` never rolls back, `puzzleSolved` never unsolves, and `revision` never decreases.
+- `PropStaleRevisionMustReject` is a TLC action property asserting that whenever a concurrent writer commits with `writerBaseRev # revision`, storage rejects it with zero mutation to `turn`, `revision`, `verdictSealed`, `outcome`, or `puzzleSolved`.
 - `InvSecretIsolation == (~verdictSealed) => (clientVisibleSecrets = {})`.
 
 This matches the real `/api/director/accuse` reveal and prevents a tautological constant-variable check.
@@ -69,7 +70,9 @@ This matches the real `/api/director/accuse` reveal and prevents a tautological 
 
 From the repository root, use the workflow that matches your goal:
 
-### A. Verify checked-in evidence (read-only, matches CI)
+### A. Verify checked-in formal evidence (matches CI; formal proof files remain untouched)
+
+Note: the final `bench-step5 --mock` and `stress-step5 --mock` commands refresh local benchmark reports under `docs/benchmarks/`; formal proof files under `verify/` are never modified by Path A.
 
 ```bash
 pnpm tsx scripts/check-verify-freshness.ts && \
@@ -117,7 +120,7 @@ python3 ~/.agents/skills/verification-first/scripts/vf.py pytest -q verify/test_
 Press `I` to open the Director Inspector. It keeps live Step 5 telemetry visible and adds three views:
 
 1. **Sanitized StageBeat** — client-safe structured output only.
-2. **Formal Proofs** — all six engines, exact verdict tiers, `11/11 [WITN]`, CEGIS fixes, assumptions, and unverified boundaries.
+2. **Formal Proofs** — all six engines, exact verdict tiers, `12/12 [WITN]`, CEGIS fixes, assumptions, and unverified boundaries.
 3. **Director's Cut** — rendered only after `ledger.verdict` exists.
 
 The Formal Proofs summary contains no case blueprint, suspect secret, culprit ID, motive, puzzle solution, or hidden truth. The landing-page **6-engine verified** pill appears only when the imported machine report is passing.

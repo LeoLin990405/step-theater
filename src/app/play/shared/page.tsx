@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PublicCaseView } from "../../../lib/schema";
-import { createStoredSession, saveSession } from "../../../lib/storage";
+import { commitSessionAtomic } from "../../../lib/session-idb";
+import { createStoredSession } from "../../../lib/storage";
 
 interface SharedCaseResponse {
   ok: boolean;
@@ -45,7 +46,9 @@ export default function SharedEpisodePage() {
         }
         const session = createStoredSession(payload.caseView, token);
         if (!active) return;
-        if (!saveSession(session)) {
+        const created = await commitSessionAtomic(session, { mode: "create" });
+        if (!active) return;
+        if (!created.ok) {
           throw new Error("Browser storage is unavailable. Enable local storage to play this episode.");
         }
         if (active) router.replace(`/play/${session.sessionId}`);

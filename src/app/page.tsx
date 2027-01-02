@@ -9,13 +9,15 @@ import { TheaterMarquee } from "../components/TheaterMarquee";
 import type { PublicCaseSummary, PublicCaseView } from "../lib/schema";
 import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
 import {
-  clearSessionLocked,
+  commitSessionAtomic,
+  deleteSessionAtomic,
+  listSavedSessionsAsync,
+  subscribeSessionEvents,
+} from "../lib/session-idb";
+import {
+  computeCaseCareerStampsFromSessions,
+  computeDetectiveCareerSummaryFromSessions,
   createStoredSession,
-  findResumableSession,
-  getCaseCareerStamps,
-  getDetectiveCareerSummary,
-  listSavedSessions,
-  saveSession,
   type CaseCareerStamp,
   type DetectiveCareerSummary,
   type StoredSession,
@@ -43,15 +45,18 @@ export default function HomePage() {
   const engineUnavailable = engineAvailability === "unavailable";
 
   const refreshArchive = useCallback(() => {
-    setCareerStamps(getCaseCareerStamps());
-    setCareerSummary(
-      getDetectiveCareerSummary(
-        cases.length > 0
-          ? cases.map((item) => item.id)
-          : ["last-signal-deck-4", "velvet-auction", "midnight-sleeper"],
-      ),
-    );
-    setForgedSessions(listSavedSessions().filter((session) => Boolean(session.caseToken)).slice(0, 6));
+    void listSavedSessionsAsync().then((sessions) => {
+      setCareerStamps(computeCaseCareerStampsFromSessions(sessions));
+      setCareerSummary(
+        computeDetectiveCareerSummaryFromSessions(
+          cases.length > 0
+            ? cases.map((item) => item.id)
+            : ["last-signal-deck-4", "velvet-auction", "midnight-sleeper"],
+          sessions,
+        ),
+      );
+      setForgedSessions(sessions.filter((session) => Boolean(session.caseToken)).slice(0, 6));
+    });
   }, [cases]);
 
   useEffect(() => {
@@ -63,7 +68,11 @@ export default function HomePage() {
       refreshArchive();
     }
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    const unsubscribe = subscribeSessionEvents(() => refreshArchive());
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      unsubscribe();
+    };
   }, [refreshArchive]);
 
   useEffect(() => {
@@ -98,14 +107,18 @@ export default function HomePage() {
         throw new Error(payload.message ?? "This case could not be opened.");
       }
       if (!options?.forceNew) {
-        const existing = findResumableSession(summary.id);
+        const sessions = await listSavedSessionsAsync();
+        const existing = sessions.find(
+          (session) => session.caseView.id === summary.id && !session.ledger.verdict,
+        );
         if (existing) {
           routeToSession(existing);
           return;
         }
       }
       const session = createStoredSession(payload.caseView);
-      if (!saveSession(session, undefined, { mode: "create" })) {
+      const created = await commitSessionAtomic(session, { mode: "create" });
+      if (!created.ok) {
         throw new Error("Browser storage is unavailable. Enable local storage to save your progress.");
       }
       routeToSession(session);
@@ -116,9 +129,10 @@ export default function HomePage() {
     }
   }
 
-  function handleForged(payload: ForgePayload) {
+  async function handleForged(payload: ForgePayload) {
     const session = createStoredSession(payload.caseView, payload.caseToken);
-    if (!saveSession(session, undefined, { mode: "create" })) {
+    const created = await commitSessionAtomic(session, { mode: "create" });
+    if (!created.ok) {
       setError("Browser storage is unavailable. Enable local storage to save your progress.");
       return;
     }
@@ -331,7 +345,7 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        if (!(await clearSessionLocked(item.sessionId))) {
+                        if (!(await deleteSessionAtomic(item.sessionId))) {
                           setArchiveError(
                             "Could not remove that commission from browser storage. Check storage permissions and try again.",
                           );

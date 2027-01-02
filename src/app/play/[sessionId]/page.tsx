@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { StageShell } from "../../../components/StageShell";
-import { loadSession, type StoredSession } from "../../../lib/storage";
+import { loadSessionAsync } from "../../../lib/session-idb";
+import type { StoredSession } from "../../../lib/storage";
 
 export default function PlayPage() {
   const params = useParams<{ sessionId: string }>();
@@ -12,11 +13,17 @@ export default function PlayPage() {
   const [session, setSession] = useState<StoredSession | null | undefined>(undefined);
 
   useEffect(() => {
+    let active = true;
     if (!sessionId) {
       setSession(null);
       return;
     }
-    setSession(loadSession(sessionId));
+    void loadSessionAsync(sessionId).then((loaded) => {
+      if (active) setSession(loaded);
+    });
+    return () => {
+      active = false;
+    };
   }, [sessionId]);
 
   if (session === undefined) {

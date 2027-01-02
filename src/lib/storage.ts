@@ -151,36 +151,72 @@ function verdictsEqual(
 ): boolean {
   if (!left && !right) return true;
   if (!left || !right) return false;
-  return (
-    left.outcome === right.outcome &&
-    left.score === right.score &&
-    left.accusedSuspectId === right.accusedSuspectId &&
-    left.culpritId === right.culpritId &&
-    left.explanation === right.explanation
-  );
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function sameStringList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function hasAllStrings(superset: readonly string[], subset: readonly string[]): boolean {
+  const allowed = new Set(superset);
+  return subset.every((value) => allowed.has(value));
+}
+
+export function sanitizeStoredSession(raw: unknown): StoredSession | null {
+  try {
+    const parsed = StoredSessionSchema.parse(raw);
+    if (parsed.sessionId !== parsed.ledger.sessionId) return null;
+    return {
+      ...parsed,
+      hypothesisLinks: sanitizeHypothesisLinks(parsed.hypothesisLinks, parsed.caseView, parsed.ledger),
+    } as StoredSession;
+  } catch {
+    return null;
+  }
 }
 
 export function isStaleSessionRegression(existing: StoredSession, incoming: StoredSession): boolean {
-  // Terminal verdicts are irreversible and immutable: once sealed, no write may clear
-  // or replace the sealed verdict with a different outcome/accused/score.
+  // Terminal verdicts seal the entire ledger immutably: once sealed, NO verdict field
+  // (including supportingClueIds, covered/missed contradictions, correctCulprit, hiddenTruth)
+  // and NO ledger progression field (turn, puzzleSolved, unlockedClues, statements, history)
+  // may be cleared or altered.
   if (existing.ledger.verdict) {
     if (!incoming.ledger.verdict) return true;
     if (!verdictsEqual(existing.ledger.verdict, incoming.ledger.verdict)) return true;
     if (incoming.ledger.turn !== existing.ledger.turn) return true;
+    if (incoming.ledger.puzzleSolved !== existing.ledger.puzzleSolved) return true;
+    if (!sameStringList(existing.ledger.unlockedClueIds, incoming.ledger.unlockedClueIds)) return true;
+    if (
+      !sameStringList(
+        existing.ledger.verifiedContradictionIds,
+        incoming.ledger.verifiedContradictionIds,
+      )
+    ) {
+      return true;
+    }
+    if (JSON.stringify(existing.ledger.statements) !== JSON.stringify(incoming.ledger.statements)) {
+      return true;
+    }
+    if (JSON.stringify(existing.ledger.history) !== JSON.stringify(incoming.ledger.history)) {
+      return true;
+    }
   }
   // Turn counter is monotonically non-decreasing.
   if (incoming.ledger.turn < existing.ledger.turn) return true;
   // A solved mechanism can never revert to unsolved.
   if (existing.ledger.puzzleSolved && !incoming.ledger.puzzleSolved) return true;
-  // At the same turn without sealing a verdict, unlocked evidence and verified contradictions cannot shrink.
-  if (incoming.ledger.turn === existing.ledger.turn && !incoming.ledger.verdict) {
-    if (incoming.ledger.unlockedClueIds.length < existing.ledger.unlockedClueIds.length) return true;
-    if (
-      incoming.ledger.verifiedContradictionIds.length <
-      existing.ledger.verifiedContradictionIds.length
-    ) {
-      return true;
-    }
+  // Unlocked clues and verified contradictions are monotonic sets (never dropped or swapped out).
+  if (!hasAllStrings(incoming.ledger.unlockedClueIds, existing.ledger.unlockedClueIds)) {
+    return true;
+  }
+  if (
+    !hasAllStrings(
+      incoming.ledger.verifiedContradictionIds,
+      existing.ledger.verifiedContradictionIds,
+    )
+  ) {
+    return true;
   }
   return false;
 }
@@ -395,7 +431,9 @@ export function listSavedSessions(storage?: SessionStorage): StoredSession[] {
   return sessions;
 }
 
-export function getCaseCareerStamps(storage?: SessionStorage): Record<string, CaseCareerStamp> {
+export function computeCaseCareerStampsFromSessions(
+  sessions: readonly StoredSession[],
+): Record<string, CaseCareerStamp> {
   const stamps: Record<string, CaseCareerStamp> = {};
   const resumables: Record<string, { sessionId: string; turn: number }> = {};
   const priority: Record<CaseCareerStamp["status"], number> = {
@@ -405,7 +443,7 @@ export function getCaseCareerStamps(storage?: SessionStorage): Record<string, Ca
     cold_case: 1,
   };
 
-  for (const session of listSavedSessions(storage)) {
+  for (const session of sessions) {
     const status: CaseCareerStamp["status"] = session.ledger.verdict
       ? session.ledger.verdict.outcome
       : "in_progress";
@@ -449,6 +487,10 @@ export function getCaseCareerStamps(storage?: SessionStorage): Record<string, Ca
   return stamps;
 }
 
+export function getCaseCareerStamps(storage?: SessionStorage): Record<string, CaseCareerStamp> {
+  return computeCaseCareerStampsFromSessions(listSavedSessions(storage));
+}
+
 export interface DetectiveCareerSummary {
   totalFlagship: number;
   solvedFlagship: number;
@@ -458,12 +500,11 @@ export interface DetectiveCareerSummary {
   totalSessions: number;
 }
 
-export function getDetectiveCareerSummary(
+export function computeDetectiveCareerSummaryFromSessions(
   flagshipCaseIds: readonly string[],
-  storage?: SessionStorage,
+  sessions: readonly StoredSession[],
 ): DetectiveCareerSummary {
-  const sessions = listSavedSessions(storage);
-  const stamps = getCaseCareerStamps(storage);
+  const stamps = computeCaseCareerStampsFromSessions(sessions);
   const flagshipSet = new Set(flagshipCaseIds);
 
   let solvedFlagship = 0;
@@ -492,6 +533,13 @@ export function getDetectiveCareerSummary(
     forgedCount,
     totalSessions: sessions.length,
   };
+}
+
+export function getDetectiveCareerSummary(
+  flagshipCaseIds: readonly string[],
+  storage?: SessionStorage,
+): DetectiveCareerSummary {
+  return computeDetectiveCareerSummaryFromSessions(flagshipCaseIds, listSavedSessions(storage));
 }
 
 export function findResumableSession(caseId: string, storage?: SessionStorage): StoredSession | null {

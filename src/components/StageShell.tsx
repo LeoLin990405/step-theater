@@ -22,12 +22,14 @@ import { getActProgression, type DramaticAct } from "../lib/act-progression";
 import { getLatestComposureDeltas } from "../lib/composure-history";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
-  commitSessionUpdate,
+  commitSessionAtomic,
+  loadSessionAsync,
+  subscribeSessionEvents,
+} from "../lib/session-idb";
+import {
   createReplaySession,
   createStoredSession,
-  loadSession,
   reconcileStoredSession,
-  saveSessionWithResult,
   sessionKey,
   type HypothesisLink,
   type SaveSessionResult,
@@ -153,6 +155,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [errorRetryable, setErrorRetryable] = useState(false);
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
+  const [saveCopyError, setSaveCopyError] = useState<string | null>(null);
   const [sessionRemoved, setSessionRemoved] = useState(false);
   const [crossTabNotice, setCrossTabNotice] = useState<string | null>(null);
   const [manualShareUrl, setManualShareUrl] = useState<string | null>(null);
@@ -294,6 +297,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setError(null);
     setSaveWarning(null);
     setReplayError(null);
+    setSaveCopyError(null);
     setSessionRemoved(false);
     setCrossTabNotice(null);
     revisionRef.current = session.revision ?? 0;
@@ -337,6 +341,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setLoading(false);
     setSaveWarning(null);
     setReplayError(null);
+    setSaveCopyError(null);
     setSessionRemoved(false);
     if (incoming.ledger.verdict) {
       closeOverlays();
@@ -352,22 +357,25 @@ export function StageShell({ session }: { session: StoredSession }) {
     pendingSnapshotRef.current = null;
     setMutating(false);
     setLoading(false);
+    setSaveWarning(null);
+    setSaveCopyError(null);
     setSessionRemoved(true);
     setCrossTabNotice(null);
   }
 
   useEffect(() => {
+    let active = true;
     const key = sessionKey(session.sessionId);
-    function handleStorage(event: StorageEvent) {
-      if (event.key !== key) return;
-      if (event.newValue === null) {
-        if (loadSession(session.sessionId) === null) {
+
+    async function syncFromStore(kind: "updated" | "deleted") {
+      const latest = await loadSessionAsync(session.sessionId);
+      if (!active) return;
+      if (latest === null) {
+        if (kind === "deleted") {
           handleExternalRemoval();
         }
         return;
       }
-      const latest = loadSession(session.sessionId);
-      if (!latest) return;
       const currentSnapshot: StoredSession = {
         version: 1,
         sessionId: session.sessionId,
@@ -390,15 +398,30 @@ export function StageShell({ session }: { session: StoredSession }) {
         );
       }
     }
+
+    const unsubscribe = subscribeSessionEvents((event) => {
+      if (event.sessionId !== session.sessionId) return;
+      void syncFromStore(event.type);
+    });
+
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== key) return;
+      void syncFromStore(event.newValue === null ? "deleted" : "updated");
+    }
+
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [session.sessionId, session.caseToken]);
 
   async function commitSnapshot(
     snapshot: StoredSession,
     expectedRevision: number,
   ): Promise<SaveSessionResult> {
-    const result = await commitSessionUpdate(snapshot, {
+    const result = await commitSessionAtomic(snapshot, {
       mode: "update",
       expectedRevision,
     });
@@ -417,7 +440,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       return result;
     }
     if (result.reason === "conflict" || result.reason === "stale") {
-      const authoritative = result.current ?? loadSession(session.sessionId);
+      const authoritative = result.current ?? (await loadSessionAsync(session.sessionId));
       if (authoritative && mountedRef.current) {
         applyReconciledSession(
           authoritative,
@@ -443,6 +466,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   async function retryPersist() {
+    if (sessionRemoved) return;
     const pending = pendingSnapshotRef.current;
     if (!pending || pending.sessionId !== session.sessionId) return;
     const retrySnapshot: StoredSession = {
@@ -452,7 +476,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     await commitSnapshot(retrySnapshot, pending.expectedRevision);
   }
 
-  function saveRemovedSessionAsCopy() {
+  async function saveRemovedSessionAsCopy() {
     const copy = createStoredSession(caseViewRef.current, session.caseToken);
     const copiedSession: StoredSession = {
       ...copy,
@@ -465,11 +489,15 @@ export function StageShell({ session }: { session: StoredSession }) {
       turnLog: turnLogRef.current,
       updatedAt: Date.now(),
     };
-    const result = saveSessionWithResult(copiedSession, undefined, { mode: "create" });
+    const result = await commitSessionAtomic(copiedSession, { mode: "create" });
     if (result.ok) {
+      setSaveCopyError(null);
       router.push(`/play/${copiedSession.sessionId}`);
     } else {
-      setError("Could not save a new copy to browser storage. Free storage space and try again.");
+      const message =
+        "Could not save a new copy to browser storage. Free storage space and try again.";
+      setSaveCopyError(message);
+      setError(message);
     }
   }
 
@@ -953,7 +981,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     }
   }
 
-  function replay() {
+  async function replay() {
     if (pendingMutationRef.current) return;
     // Never overwrite or discard an unsaved pending snapshot (e.g. an unsaved verdict on quota failure).
     if (pendingSnapshotRef.current && pendingSnapshotRef.current.sessionId === session.sessionId) {
@@ -963,7 +991,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       return;
     }
     const fresh = createReplaySession(caseView, session.caseToken);
-    const created = saveSessionWithResult(fresh, undefined, { mode: "create" });
+    const created = await commitSessionAtomic(fresh, { mode: "create" });
     if (created.ok) {
       setReplayError(null);
       router.push(`/play/${fresh.sessionId}`);
@@ -1119,7 +1147,7 @@ export function StageShell({ session }: { session: StoredSession }) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={saveRemovedSessionAsCopy}
+              onClick={() => void saveRemovedSessionAsCopy()}
               className="border border-amber-spot bg-amber-spot px-3 py-1 text-xs font-medium text-stage-ink hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
             >
               Save as new copy
@@ -1534,8 +1562,11 @@ export function StageShell({ session }: { session: StoredSession }) {
           turnCount={ledger.turn}
           saveWarning={saveWarning}
           replayError={replayError}
+          sessionRemoved={sessionRemoved}
+          saveCopyError={saveCopyError}
+          onSaveAsCopy={() => void saveRemovedSessionAsCopy()}
           onRetrySave={() => void retryPersist()}
-          onReplay={replay}
+          onReplay={() => void replay()}
           onHome={() => router.push("/")}
         />
       )}

@@ -51,14 +51,27 @@ function wrapText(value: string, maxCharacters: number): string[] {
   return lines;
 }
 
+const MAX_SVG_TITLE_LINES = 3;
+
+function fitTitleLines(lines: string[], maxCharacters: number): string[] {
+  if (lines.length <= MAX_SVG_TITLE_LINES) return lines;
+  const kept = lines.slice(0, MAX_SVG_TITLE_LINES);
+  const last = kept[MAX_SVG_TITLE_LINES - 1] ?? "";
+  kept[MAX_SVG_TITLE_LINES - 1] =
+    last.length >= maxCharacters ? `${last.slice(0, Math.max(1, maxCharacters - 1)).trimEnd()}…` : `${last}…`;
+  return kept;
+}
+
 export function renderVerdictPlaybillSvg(
   caseView: PublicCaseView,
   verdict: AccusationResult,
   turnCount: number,
 ): string {
-  const titleLines = wrapText(caseView.title, 26);
-  const titleStartY = 430;
-  const titleSpacing = 62;
+  const wrappedLines = wrapText(caseView.title, 26);
+  const titleLines = fitTitleLines(wrappedLines, 26);
+  const titleFontSize = titleLines.length >= 3 ? 44 : 54;
+  const titleSpacing = titleLines.length >= 3 ? 52 : 62;
+  const titleStartY = titleLines.length >= 3 ? 440 : 455;
   const outcome = OUTCOME_LABELS[verdict.outcome];
   const relevantTotal = verdict.coveredContradictionIds.length + verdict.missedContradictionIds.length;
 
@@ -75,7 +88,7 @@ export function renderVerdictPlaybillSvg(
   ${titleLines
     .map(
       (line, index) =>
-        `<text x="600" y="${titleStartY + index * titleSpacing}" text-anchor="middle" fill="#EAE4D7" font-family="Georgia, 'Times New Roman', serif" font-size="54">${escapeXml(line)}</text>`,
+        `<text x="600" y="${titleStartY + index * titleSpacing}" text-anchor="middle" fill="#EAE4D7" font-family="Georgia, 'Times New Roman', serif" font-size="${titleFontSize}">${escapeXml(line)}</text>`,
     )
     .join("\n  ")}
   <path d="M250 650H950" stroke="#EAE4D7" stroke-opacity=".22" stroke-width="2"/>
