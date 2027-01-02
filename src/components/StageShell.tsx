@@ -23,6 +23,7 @@ import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
   createReplaySession,
   saveSession,
+  saveSessionWithResult,
   type HypothesisLink,
   type StoredSession,
 } from "../lib/storage";
@@ -168,15 +169,20 @@ export function StageShell({ session }: { session: StoredSession }) {
   const operationSeqRef = useRef(0);
   const sessionIdRef = useRef(session.sessionId);
   const ledgerRef = useRef(ledger);
+  const hypothesisLinksRef = useRef(hypothesisLinks);
+  const mountedRef = useRef(true);
+  const activeAbortRef = useRef<AbortController | null>(null);
   const pendingSnapshotRef = useRef<StoredSession | null>(null);
 
   ledgerRef.current = ledger;
   sessionIdRef.current = session.sessionId;
+  hypothesisLinksRef.current = hypothesisLinks;
 
   const busy = loading || mutating;
   const turnLimitReached = ledger.turn >= caseView.maxTurns;
   const puzzleVisible = isPuzzleAvailable(caseView, ledger);
   const hasOpenOverlay =
+    Boolean(ledger.verdict) ||
     boardOpen ||
     historyOpen ||
     Boolean(dossierSuspectId) ||
@@ -200,7 +206,11 @@ export function StageShell({ session }: { session: StoredSession }) {
   const acts: DramaticAct[] = ["Act I", "Act II", "Climax"];
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
       audioRef.current?.dispose();
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
     };
@@ -232,9 +242,12 @@ export function StageShell({ session }: { session: StoredSession }) {
   useModalFocus(mobileLedgerOpen, mobileLedgerRef, () => setMobileLedgerOpen(false));
 
   useEffect(() => {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
     setCaseView(session.caseView);
     setLedger(session.ledger);
     setHypothesisLinks(session.hypothesisLinks ?? []);
+    hypothesisLinksRef.current = session.hypothesisLinks ?? [];
     setSeenClueIds(session.ledger.unlockedClueIds);
     setAction("");
     setStance("measured");
@@ -271,7 +284,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   function persist(
     nextLedger: SessionLedger,
     nextCaseView = caseView,
-    nextHypothesisLinks = hypothesisLinks,
+    nextHypothesisLinks = hypothesisLinksRef.current,
     nextTelemetry = telemetry,
     nextTurnLog = turnLog,
   ): boolean {
@@ -286,23 +299,27 @@ export function StageShell({ session }: { session: StoredSession }) {
       turnLog: nextTurnLog,
       updatedAt: Date.now(),
     };
-    const saved = saveSession(snapshot);
-    if (saved) {
+    const result = saveSessionWithResult(snapshot);
+    if (result.ok) {
       pendingSnapshotRef.current = null;
       setSaveWarning(null);
-    } else {
-      pendingSnapshotRef.current = snapshot;
-      setSaveWarning(
-        "Progress could not be saved to browser storage. Your current stage remains in memory — free storage space and retry saving.",
-      );
+      return true;
     }
-    return saved;
+    if (result.reason === "stale") {
+      return false;
+    }
+    pendingSnapshotRef.current = snapshot;
+    setSaveWarning(
+      "Progress could not be saved to browser storage. Your current stage remains in memory — free storage space and retry saving.",
+    );
+    return false;
   }
 
   function retryPersist() {
     const snapshot = pendingSnapshotRef.current;
     if (!snapshot) return;
-    if (saveSession({ ...snapshot, updatedAt: Date.now() })) {
+    const result = saveSessionWithResult({ ...snapshot, updatedAt: Date.now() });
+    if (result.ok) {
       pendingSnapshotRef.current = null;
       setSaveWarning(null);
     }
@@ -351,6 +368,8 @@ export function StageShell({ session }: { session: StoredSession }) {
 
     const requestSessionId = session.sessionId;
     const seq = ++operationSeqRef.current;
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
     pendingMutationRef.current = true;
     dismissContradiction();
     setMutating(true);
@@ -362,6 +381,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       const response = await fetch("/api/director/turn", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           caseId: caseView.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
@@ -375,6 +395,8 @@ export function StageShell({ session }: { session: StoredSession }) {
       if (!response.ok) throw await responseError(response);
       const data = (await response.json()) as TurnResponse;
       if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
         seq !== operationSeqRef.current ||
         sessionIdRef.current !== requestSessionId ||
         Boolean(ledgerRef.current.verdict)
@@ -398,7 +420,7 @@ export function StageShell({ session }: { session: StoredSession }) {
       setLedger(data.nextLedger);
       setTelemetry(nextTelemetry);
       setTurnLog(nextTurnLog);
-      persist(data.nextLedger, nextCaseView, hypothesisLinks, nextTelemetry, nextTurnLog);
+      persist(data.nextLedger, nextCaseView, hypothesisLinksRef.current, nextTelemetry, nextTurnLog);
       if (data.beat.contradictionVerified) {
         showContradiction(data.beat.contradictionVerified);
       } else if (data.clues.length > previousClueCount) {
@@ -409,15 +431,25 @@ export function StageShell({ session }: { session: StoredSession }) {
       setSelectedClueId(undefined);
       setCluePickCue(false);
     } catch (caught) {
-      if (seq === operationSeqRef.current && sessionIdRef.current === requestSessionId) {
+      if (
+        mountedRef.current &&
+        !controller.signal.aborted &&
+        seq === operationSeqRef.current &&
+        sessionIdRef.current === requestSessionId
+      ) {
         setError(caught instanceof Error ? caught.message : "The director did not answer. Try again.");
         setErrorRetryable(Boolean((caught as Error & { retryable?: boolean }).retryable));
       }
     } finally {
+      if (activeAbortRef.current === controller) {
+        activeAbortRef.current = null;
+      }
       if (seq === operationSeqRef.current) {
         pendingMutationRef.current = false;
-        setMutating(false);
-        setLoading(false);
+        if (mountedRef.current) {
+          setMutating(false);
+          setLoading(false);
+        }
       }
     }
   }
@@ -504,9 +536,10 @@ export function StageShell({ session }: { session: StoredSession }) {
   }, [currentBeat, ledger.verdict, sfxEnabled, hasOpenOverlay]);
 
   function handleToggleLink(suspectId: string, clueId: string) {
-    const nextLinks = toggleHypothesisLink(hypothesisLinks, suspectId, clueId);
+    const nextLinks = toggleHypothesisLink(hypothesisLinksRef.current, suspectId, clueId);
+    hypothesisLinksRef.current = nextLinks;
     setHypothesisLinks(nextLinks);
-    persist(ledger, caseView, nextLinks);
+    persist(ledgerRef.current, caseView, nextLinks);
     ensureAudio()?.playClueSlip();
   }
 
@@ -543,12 +576,15 @@ export function StageShell({ session }: { session: StoredSession }) {
     }
     const requestSessionId = session.sessionId;
     const seq = ++operationSeqRef.current;
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
     pendingMutationRef.current = true;
     setMutating(true);
     try {
       const response = await fetch("/api/puzzle/solve", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           caseId: caseView.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
@@ -559,6 +595,8 @@ export function StageShell({ session }: { session: StoredSession }) {
       if (!response.ok) throw await responseError(response);
       const data = (await response.json()) as PuzzleResponse;
       if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
         seq !== operationSeqRef.current ||
         sessionIdRef.current !== requestSessionId ||
         Boolean(ledgerRef.current.verdict)
@@ -578,14 +616,24 @@ export function StageShell({ session }: { session: StoredSession }) {
         ledgerRef.current = nextLedger;
         setLedger(nextLedger);
         setCaseView(nextCaseView);
-        persist(nextLedger, nextCaseView);
+        persist(nextLedger, nextCaseView, hypothesisLinksRef.current);
         ensureAudio()?.playPuzzleUnlock();
       }
       return { solved: data.solved, message: data.message };
+    } catch (caught) {
+      if (!mountedRef.current || controller.signal.aborted) {
+        return { solved: false, message: "The stage moved on before the mechanism answered." };
+      }
+      throw caught;
     } finally {
+      if (activeAbortRef.current === controller) {
+        activeAbortRef.current = null;
+      }
       if (seq === operationSeqRef.current) {
         pendingMutationRef.current = false;
-        setMutating(false);
+        if (mountedRef.current) {
+          setMutating(false);
+        }
       }
     }
   }
@@ -594,12 +642,15 @@ export function StageShell({ session }: { session: StoredSession }) {
     if (pendingMutationRef.current || ledgerRef.current.verdict || engineUnavailable) return;
     const requestSessionId = session.sessionId;
     const seq = ++operationSeqRef.current;
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
     pendingMutationRef.current = true;
     setMutating(true);
     try {
       const response = await fetch("/api/director/accuse", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           caseId: caseView.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
@@ -609,19 +660,35 @@ export function StageShell({ session }: { session: StoredSession }) {
       });
       if (!response.ok) throw await responseError(response);
       const data = (await response.json()) as AccusationResponse;
-      if (seq !== operationSeqRef.current || sessionIdRef.current !== requestSessionId) {
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        seq !== operationSeqRef.current ||
+        sessionIdRef.current !== requestSessionId
+      ) {
         return;
       }
       const nextLedger = { ...ledgerRef.current, verdict: data.verdict };
       ledgerRef.current = nextLedger;
       setLedger(nextLedger);
-      persist(nextLedger);
+      persist(nextLedger, caseView, hypothesisLinksRef.current);
       setAccusationOpen(false);
+      setShortcutsOpen(false);
       ensureAudio()?.playVerdictCurtain(data.verdict.outcome === "solved");
+    } catch (caught) {
+      if (!mountedRef.current || controller.signal.aborted) {
+        return;
+      }
+      throw caught;
     } finally {
+      if (activeAbortRef.current === controller) {
+        activeAbortRef.current = null;
+      }
       if (seq === operationSeqRef.current) {
         pendingMutationRef.current = false;
-        setMutating(false);
+        if (mountedRef.current) {
+          setMutating(false);
+        }
       }
     }
   }
@@ -1112,7 +1179,11 @@ export function StageShell({ session }: { session: StoredSession }) {
           verdict={ledger.verdict}
           caseView={caseView}
           ledger={ledger}
+          telemetry={telemetry}
+          turnLog={turnLog}
           turnCount={ledger.turn}
+          saveWarning={saveWarning}
+          onRetrySave={retryPersist}
           onReplay={replay}
           onHome={() => router.push("/")}
         />

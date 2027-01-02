@@ -29,6 +29,7 @@ export type HypothesisLink = z.infer<typeof HypothesisLinkSchema>;
 const StoredSessionSchema = z.object({
   version: z.literal(SESSION_VERSION),
   sessionId: z.string().min(1),
+  revision: z.number().int().min(0).default(0),
   caseView: PublicCaseViewSchema,
   caseToken: z.string().min(1).optional(),
   ledger: SessionLedgerSchema,
@@ -40,9 +41,14 @@ const StoredSessionSchema = z.object({
 
 type StoredSessionInferred = z.infer<typeof StoredSessionSchema>;
 
-export type StoredSession = Omit<StoredSessionInferred, "ledger"> & {
+export type StoredSession = Omit<StoredSessionInferred, "ledger" | "revision"> & {
+  revision?: number;
   ledger: SessionLedger;
 };
+
+export type SaveSessionResult =
+  | { ok: true; revision: number }
+  | { ok: false; reason: "unavailable" | "stale" | "quota" };
 
 function sanitizeHypothesisLinks(
   links: HypothesisLink[],
@@ -130,9 +136,39 @@ export function createReplaySession(caseView: PublicCaseView, caseToken?: string
   return createStoredSession(replayCaseView, caseToken);
 }
 
-export function saveSession(session: StoredSession, storage?: SessionStorage): boolean {
+function isStaleSessionRegression(existing: StoredSession, incoming: StoredSession): boolean {
+  // Terminal verdicts are irreversible: a pre-verdict snapshot must never overwrite a sealed verdict.
+  if (existing.ledger.verdict && !incoming.ledger.verdict) return true;
+  // Turn counter is monotonically non-decreasing.
+  if (incoming.ledger.turn < existing.ledger.turn) return true;
+  // A solved mechanism can never revert to unsolved.
+  if (existing.ledger.puzzleSolved && !incoming.ledger.puzzleSolved) return true;
+  // At the same turn without sealing a verdict, unlocked evidence and verified contradictions cannot shrink.
+  if (incoming.ledger.turn === existing.ledger.turn && !incoming.ledger.verdict) {
+    if (incoming.ledger.unlockedClueIds.length < existing.ledger.unlockedClueIds.length) return true;
+    if (
+      incoming.ledger.verifiedContradictionIds.length <
+      existing.ledger.verifiedContradictionIds.length
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function saveSessionWithResult(
+  session: StoredSession,
+  storage?: SessionStorage,
+): SaveSessionResult {
   const target = resolveStorage(storage);
-  if (!target) return false;
+  if (!target) return { ok: false, reason: "unavailable" };
+
+  const existing = loadSession(session.sessionId, target);
+  if (existing && isStaleSessionRegression(existing, session)) {
+    return { ok: false, reason: "stale" };
+  }
+
+  const nextRevision = (existing?.revision ?? session.revision ?? 0) + 1;
   try {
     const hypothesisLinks = sanitizeHypothesisLinks(
       session.hypothesisLinks ?? [],
@@ -143,22 +179,29 @@ export function saveSession(session: StoredSession, storage?: SessionStorage): b
       sessionKey(session.sessionId),
       JSON.stringify({
         ...session,
+        revision: nextRevision,
         hypothesisLinks,
         turnLog: session.turnLog ?? [],
         updatedAt: Date.now(),
       }),
     );
-    return true;
+    return { ok: true, revision: nextRevision };
   } catch {
-    return false;
+    return { ok: false, reason: "quota" };
   }
 }
 
-function safeRemoveItem(target: SessionStorage, key: string): void {
+export function saveSession(session: StoredSession, storage?: SessionStorage): boolean {
+  return saveSessionWithResult(session, storage).ok;
+}
+
+function safeRemoveItem(target: SessionStorage, key: string): boolean {
   try {
     target.removeItem(key);
+    return true;
   } catch {
     // Ignore cleanup errors on restricted/full storage backends.
+    return false;
   }
 }
 
@@ -190,9 +233,10 @@ export function loadSession(sessionId: string, storage?: SessionStorage): Stored
   }
 }
 
-export function clearSession(sessionId: string, storage?: SessionStorage): void {
+export function clearSession(sessionId: string, storage?: SessionStorage): boolean {
   const target = resolveStorage(storage);
-  if (target) safeRemoveItem(target, sessionKey(sessionId));
+  if (!target) return false;
+  return safeRemoveItem(target, sessionKey(sessionId));
 }
 
 export interface CaseCareerStamp {

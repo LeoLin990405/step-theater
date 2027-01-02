@@ -1,15 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { buildClimaxTimeline } from "../lib/case-export";
+import { useRef, useState } from "react";
+import { buildClimaxTimeline, formatJudgeSessionMarkdown } from "../lib/case-export";
+import type { DirectorTurnTelemetryEntry, TurnTelemetry } from "../lib/director-telemetry";
 import type { AccusationResult, PublicCaseView, SessionLedger } from "../lib/schema";
+import { useModalFocus } from "../lib/use-modal-focus";
 import { formatVerdictScorecard, renderVerdictPlaybillSvg } from "../lib/verdict-scorecard";
+
+const SEALED_MODAL_NOOP = () => {};
 
 interface VerdictPlaybillProps {
   verdict: AccusationResult;
   caseView: PublicCaseView;
   ledger?: SessionLedger;
+  telemetry?: readonly TurnTelemetry[];
+  turnLog?: readonly DirectorTurnTelemetryEntry[];
   turnCount: number;
+  saveWarning?: string | null;
+  onRetrySave?: () => void;
   onReplay: () => void;
   onHome: () => void;
 }
@@ -24,10 +32,17 @@ export function VerdictPlaybill({
   verdict,
   caseView,
   ledger,
+  telemetry = [],
+  turnLog,
   turnCount,
+  saveWarning,
+  onRetrySave,
   onReplay,
   onHome,
 }: VerdictPlaybillProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(true, dialogRef, SEALED_MODAL_NOOP);
+
   const culprit = caseView.suspects.find((suspect) => suspect.id === verdict.culpritId);
   const contradictionTitle = (clueId: string) =>
     caseView.clues.find((clue) => clue.id === clueId)?.title ?? "Undiscovered clue";
@@ -59,12 +74,62 @@ export function VerdictPlaybill({
     setExportMessage("Playbill downloaded.");
   }
 
+  async function exportJudgeDossier() {
+    if (!ledger) return;
+    const markdown = formatJudgeSessionMarkdown(caseView, ledger, telemetry, turnLog);
+    const slug = caseView.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    try {
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${slug || "step-theater"}-judge-dossier.md`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      setExportMessage("Judge Dossier (.md) exported.");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(markdown);
+        setExportMessage("Judge Dossier copied to clipboard.");
+      } catch {
+        setExportMessage("Export is unavailable in this browser.");
+      }
+    }
+  }
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-stage-ink/92 p-4 sm:p-8" role="dialog" aria-modal="true" aria-labelledby="verdict-title">
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 overflow-y-auto bg-stage-ink/92 p-4 sm:p-8"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="verdict-title"
+    >
       <article
         data-verdict-layout="balanced"
         className="mx-auto my-6 max-w-5xl border border-amber-spot/60 bg-dossier-paper p-6 text-dossier-ink shadow-[0_30px_90px_rgba(0,0,0,.55)] sm:p-10"
       >
+        {saveWarning && (
+          <div
+            role="alert"
+            data-verdict-save-warning="true"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-crimson-seal bg-crimson-seal/10 px-4 py-3 text-sm text-dossier-ink"
+          >
+            <span>{saveWarning}</span>
+            {onRetrySave && (
+              <button
+                type="button"
+                onClick={onRetrySave}
+                className="border border-crimson-seal bg-dossier-ink px-3 py-1.5 text-xs font-medium text-dossier-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
+              >
+                Retry save
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-dossier-ink/25 pb-5">
           <div>
             <p className="font-mono text-xs text-dossier-ink/60">Verdict playbill</p>
@@ -166,6 +231,15 @@ export function VerdictPlaybill({
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-3">
+          {ledger && (
+            <button
+              type="button"
+              onClick={() => void exportJudgeDossier()}
+              className="border border-dossier-ink/40 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
+            >
+              Export Judge Dossier (.md)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void copyScorecard()}
