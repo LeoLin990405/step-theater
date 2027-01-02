@@ -28,18 +28,23 @@ function formatMinute(total: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+const MINUTES_PER_DAY = 1440;
+
 function extractTimeWindows(text: string): Array<{ start: number; end?: number; label: string }> {
   const windows: Array<{ start: number; end?: number; label: string }> = [];
   const coveredStarts = new Set<number>();
+  const seenRanges = new Set<string>();
 
   for (const match of text.matchAll(RANGE_PATTERN)) {
     const start = toMinute(match[1]!, match[2]!);
-    const end = toMinute(match[3]!, match[4]!);
-    if (end >= start) {
-      windows.push({ start, end, label: `${formatMinute(start)}–${formatMinute(end)}` });
-      coveredStarts.add(start);
-      coveredStarts.add(end);
-    }
+    const rawEnd = toMinute(match[3]!, match[4]!);
+    const end = rawEnd < start ? rawEnd + MINUTES_PER_DAY : rawEnd;
+    const rangeKey = `${start}-${end}`;
+    if (seenRanges.has(rangeKey)) continue;
+    seenRanges.add(rangeKey);
+    windows.push({ start, end, label: `${formatMinute(start)}–${formatMinute(rawEnd)}` });
+    coveredStarts.add(start);
+    coveredStarts.add(rawEnd);
   }
 
   for (const match of text.matchAll(TIME_PATTERN)) {
@@ -50,6 +55,14 @@ function extractTimeWindows(text: string): Array<{ start: number; end?: number; 
   }
 
   return windows;
+}
+
+function intervalsOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return (
+    (aStart <= bEnd && bStart <= aEnd) ||
+    (aStart + MINUTES_PER_DAY <= bEnd && bStart <= aEnd + MINUTES_PER_DAY) ||
+    (aStart <= bEnd + MINUTES_PER_DAY && bStart + MINUTES_PER_DAY <= aEnd)
+  );
 }
 
 /**
@@ -87,10 +100,11 @@ export function buildPublicCaseTimeline(
     if (!unlocked.has(clue.id)) continue;
     const windows = extractTimeWindows(`${clue.title} ${clue.summary}`);
     for (const [index, window] of windows.entries()) {
+      const clueEnd = window.end ?? window.start;
       const overlaps = [
         ...new Set(
           alibiWindows
-            .filter((alibi) => window.start >= alibi.start && window.start <= alibi.end)
+            .filter((alibi) => intervalsOverlap(window.start, clueEnd, alibi.start, alibi.end))
             .map((alibi) => alibi.suspectId),
         ),
       ];

@@ -9,43 +9,40 @@ import type { PublicCaseView, SessionLedger } from "./schema";
 
 export interface ClimaxMilestone {
   id: string;
-  turn: number;
+  turn: number | null;
   kind: "opening" | "clue" | "contradiction" | "puzzle" | "verdict";
   label: string;
   detail: string;
+}
+
+function escapeMarkdownInline(value: string): string {
+  return value
+    .replace(/\r?\n+/g, " ")
+    .replace(/([\\`*_[\]<>#|])/g, "\\$1")
+    .trim();
 }
 
 export function buildClimaxTimeline(
   caseView: PublicCaseView,
   ledger: SessionLedger,
 ): ClimaxMilestone[] {
-  const milestones: ClimaxMilestone[] = [
-    {
-      id: "opening",
-      turn: 0,
-      kind: "opening",
-      label: "Curtain rise",
-      detail: caseView.openingScene.dialogue,
-    },
-  ];
+  const opening: ClimaxMilestone = {
+    id: "opening",
+    turn: 0,
+    kind: "opening",
+    label: "Curtain rise",
+    detail: caseView.openingScene.dialogue,
+  };
 
+  const middle: ClimaxMilestone[] = [];
   const clueTitle = (id: string) => caseView.clues.find((clue) => clue.id === id)?.title ?? id;
   const suspectName = (id: string) =>
     caseView.suspects.find((suspect) => suspect.id === id)?.name ?? id;
 
   for (const entry of [...ledger.history].sort((a, b) => a.turn - b.turn)) {
     if (entry.turn === 0) continue;
-    if (entry.beat.contradictionVerified) {
-      const c = entry.beat.contradictionVerified;
-      milestones.push({
-        id: `contradiction:${entry.turn}:${c.contradictionId}`,
-        turn: entry.turn,
-        kind: "contradiction",
-        label: `Contradiction exposed · ${suspectName(c.suspectId)}`,
-        detail: `${clueTitle(c.clueId)} — ${c.explanation}`,
-      });
-    } else if (entry.beat.unlockedClueIds.length > 0) {
-      milestones.push({
+    if (entry.beat.unlockedClueIds.length > 0) {
+      middle.push({
         id: `clue:${entry.turn}:${entry.beat.unlockedClueIds[0]}`,
         turn: entry.turn,
         kind: "clue",
@@ -53,17 +50,43 @@ export function buildClimaxTimeline(
         detail: entry.beat.unlockedClueIds.map(clueTitle).join(", "),
       });
     }
+    if (entry.beat.contradictionVerified) {
+      const c = entry.beat.contradictionVerified;
+      middle.push({
+        id: `contradiction:${entry.turn}:${c.contradictionId}`,
+        turn: entry.turn,
+        kind: "contradiction",
+        label: `Contradiction exposed · ${suspectName(c.suspectId)}`,
+        detail: `${clueTitle(c.clueId)} — ${c.explanation}`,
+      });
+    }
   }
 
   if (ledger.puzzleSolved) {
-    milestones.push({
+    middle.push({
       id: "puzzle_solved",
-      turn: ledger.turn,
+      turn: ledger.puzzleSolvedTurn ?? null,
       kind: "puzzle",
       label: `Mechanism cracked · ${caseView.puzzle.title}`,
       detail: `Unlocked ${clueTitle(caseView.puzzle.unlocksClueId)}.`,
     });
   }
+
+  const kindRank: Record<ClimaxMilestone["kind"], number> = {
+    opening: 0,
+    clue: 1,
+    contradiction: 2,
+    puzzle: 3,
+    verdict: 4,
+  };
+  middle.sort((left, right) => {
+    if (left.turn === null && right.turn === null) return kindRank[left.kind] - kindRank[right.kind];
+    if (left.turn === null) return 1;
+    if (right.turn === null) return -1;
+    return left.turn - right.turn || kindRank[left.kind] - kindRank[right.kind];
+  });
+
+  const milestones: ClimaxMilestone[] = [opening, ...middle];
 
   if (ledger.verdict) {
     const accused = suspectName(ledger.verdict.accusedSuspectId);
@@ -91,7 +114,9 @@ export function formatJudgeSessionMarkdown(
   turnLog?: readonly DirectorTurnTelemetryEntry[],
 ): string {
   const summary = summarizeTelemetry(telemetry);
-  const log = [...(turnLog ?? buildDirectorTurnLog(telemetry))].sort((a, b) => a.turn - b.turn);
+  const log = [...(turnLog && turnLog.length > 0 ? turnLog : buildDirectorTurnLog(telemetry))].sort(
+    (a, b) => a.turn - b.turn,
+  );
   const engineLabel =
     summary.engine === "step5"
       ? `Live · Step 5 (${summary.model ?? "step-5"})`
@@ -102,8 +127,8 @@ export function formatJudgeSessionMarkdown(
   const lines: string[] = [
     `# Step Theater — Judge Session Dossier`,
     "",
-    `- **Case**: ${caseView.title} (\`${caseView.id}\`)`,
-    `- **Engine**: ${engineLabel}`,
+    `- **Case**: ${escapeMarkdownInline(caseView.title)} (\`${caseView.id}\`)`,
+    `- **Engine**: ${escapeMarkdownInline(engineLabel)}`,
     `- **Turns**: ${ledger.turn} / ${caseView.maxTurns}`,
     `- **Unlocked clues**: ${ledger.unlockedClueIds.length}`,
     `- **Puzzle solved**: ${ledger.puzzleSolved ? "yes" : "no"}`,
@@ -137,13 +162,21 @@ export function formatJudgeSessionMarkdown(
 
   lines.push("## Playscript Transcript", "");
   for (const entry of [...ledger.history].sort((a, b) => a.turn - b.turn)) {
-    lines.push(`### Turn ${String(entry.turn).padStart(2, "0")} — ${entry.playerAction}`);
-    lines.push(`- **${entry.beat.speakerName}**: “${entry.beat.dialogue}”`);
+    lines.push(
+      `### Turn ${String(entry.turn).padStart(2, "0")} — ${escapeMarkdownInline(entry.playerAction)}`,
+    );
+    lines.push(
+      `- **${escapeMarkdownInline(entry.beat.speakerName)}**: “${escapeMarkdownInline(entry.beat.dialogue)}”`,
+    );
     if (entry.beat.interjection) {
-      lines.push(`- *${entry.beat.interjection.speakerName} interjects*: “${entry.beat.interjection.line}”`);
+      lines.push(
+        `- *${escapeMarkdownInline(entry.beat.interjection.speakerName)} interjects*: “${escapeMarkdownInline(entry.beat.interjection.line)}”`,
+      );
     }
     if (entry.beat.contradictionVerified) {
-      lines.push(`- **Contradiction verified**: ${entry.beat.contradictionVerified.explanation}`);
+      lines.push(
+        `- **Contradiction verified**: ${escapeMarkdownInline(entry.beat.contradictionVerified.explanation)}`,
+      );
     }
     lines.push("");
   }
@@ -151,9 +184,9 @@ export function formatJudgeSessionMarkdown(
   if (ledger.verdict) {
     lines.push("## Sealed Verdict & Hidden Truth (Post-Verdict)", "");
     lines.push(`- **Outcome**: ${ledger.verdict.outcome.toUpperCase()} (${ledger.verdict.score}/100)`);
-    lines.push(`- **Explanation**: ${ledger.verdict.explanation}`);
-    lines.push(`- **Real motive**: ${ledger.verdict.hiddenTruth.realMotive}`);
-    lines.push(`- **Method**: ${ledger.verdict.hiddenTruth.methodSummary}`);
+    lines.push(`- **Explanation**: ${escapeMarkdownInline(ledger.verdict.explanation)}`);
+    lines.push(`- **Real motive**: ${escapeMarkdownInline(ledger.verdict.hiddenTruth.realMotive)}`);
+    lines.push(`- **Method**: ${escapeMarkdownInline(ledger.verdict.hiddenTruth.methodSummary)}`);
     lines.push("");
   } else {
     lines.push("## Verdict Status", "", "_Verdict not yet sealed. Server-only secrets remain omitted._", "");

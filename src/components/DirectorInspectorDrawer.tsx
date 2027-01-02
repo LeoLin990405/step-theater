@@ -44,9 +44,9 @@ export function DirectorInspectorDrawer({
   const [requestedTab, setRequestedTab] = useState<InspectorTab>("beat");
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const summary = summarizeTelemetry(telemetry);
-  const effectiveTurnLog = [...(turnLog ?? buildDirectorTurnLog(telemetry))].sort(
-    (left, right) => left.turn - right.turn,
-  );
+  const effectiveTurnLog = [
+    ...(turnLog && turnLog.length > 0 ? turnLog : buildDirectorTurnLog(telemetry)),
+  ].sort((left, right) => left.turn - right.turn);
   const engine = summary.engine ?? runtime?.engine;
   const model = summary.model ?? runtime?.model;
   const activeTab: InspectorTab = requestedTab === "truth" && !verdict ? "beat" : requestedTab;

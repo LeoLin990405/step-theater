@@ -247,6 +247,8 @@ export interface CaseCareerStamp {
   turn: number;
   maxTurns: number;
   updatedAt: number;
+  resumableSessionId?: string;
+  resumableTurn?: number;
 }
 
 export function listSavedSessions(storage?: SessionStorage): StoredSession[] {
@@ -275,6 +277,7 @@ export function listSavedSessions(storage?: SessionStorage): StoredSession[] {
 
 export function getCaseCareerStamps(storage?: SessionStorage): Record<string, CaseCareerStamp> {
   const stamps: Record<string, CaseCareerStamp> = {};
+  const resumables: Record<string, { sessionId: string; turn: number }> = {};
   const priority: Record<CaseCareerStamp["status"], number> = {
     solved: 4,
     partial: 3,
@@ -286,6 +289,12 @@ export function getCaseCareerStamps(storage?: SessionStorage): Record<string, Ca
     const status: CaseCareerStamp["status"] = session.ledger.verdict
       ? session.ledger.verdict.outcome
       : "in_progress";
+    if (!session.ledger.verdict && !resumables[session.caseView.id]) {
+      resumables[session.caseView.id] = {
+        sessionId: session.sessionId,
+        turn: session.ledger.turn,
+      };
+    }
     const candidate: CaseCareerStamp = {
       caseId: session.caseView.id,
       sessionId: session.sessionId,
@@ -305,6 +314,18 @@ export function getCaseCareerStamps(storage?: SessionStorage): Record<string, Ca
       stamps[candidate.caseId] = candidate;
     }
   }
+
+  for (const [caseId, resumable] of Object.entries(resumables)) {
+    const stamp = stamps[caseId];
+    if (stamp) {
+      stamps[caseId] = {
+        ...stamp,
+        resumableSessionId: resumable.sessionId,
+        resumableTurn: resumable.turn,
+      };
+    }
+  }
+
   return stamps;
 }
 

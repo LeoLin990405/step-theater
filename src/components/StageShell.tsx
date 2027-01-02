@@ -608,7 +608,12 @@ export function StageShell({ session }: { session: StoredSession }) {
         const unlockedClueIds = [
           ...new Set([...baseLedger.unlockedClueIds, ...(data.unlockedClue ? [data.unlockedClue.id] : [])]),
         ];
-        const nextLedger = { ...baseLedger, puzzleSolved: true, unlockedClueIds };
+        const nextLedger = {
+          ...baseLedger,
+          puzzleSolved: true,
+          puzzleSolvedTurn: baseLedger.turn,
+          unlockedClueIds,
+        };
         const nextCaseView = {
           ...caseView,
           clues: data.unlockedClue ? mergeClues(caseView.clues, [data.unlockedClue]) : caseView.clues,

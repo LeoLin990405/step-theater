@@ -168,7 +168,9 @@ export function VerdictPlaybill({
               {climaxMilestones.map((milestone) => (
                 <li key={milestone.id} className="text-sm">
                   <span className="font-mono text-[11px] text-dossier-ink/60">
-                    Turn {String(milestone.turn).padStart(2, "0")}
+                    {milestone.turn === null
+                      ? "Turn —"
+                      : `Turn ${String(milestone.turn).padStart(2, "0")}`}
                   </span>
                   <span className="mx-2 font-semibold text-dossier-ink">{milestone.label}</span>
                   <span className="text-dossier-ink/75">{milestone.detail}</span>

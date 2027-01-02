@@ -12,7 +12,7 @@ import { forgeCaseWithTimeoutHedge, type ForgeHedgeResult } from "../../../lib/f
 import { buildForgeMessages } from "../../../lib/stepfun-prompts";
 import {
   BlueprintIntegrityError,
-  ForgedCaseBlueprintSchema,
+  createForgedCaseBlueprintSchema,
   validateBlueprintIntegrity,
 } from "../../../lib/validate-blueprint";
 
@@ -41,7 +41,9 @@ export async function POST(request: Request) {
         throw new ApiError("UPSTREAM_UNAVAILABLE", "STEPFUN_API_KEY is not configured", 503, true);
       }
       const result = await forgeCaseWithTimeoutHedge({
-        schema: ForgedCaseBlueprintSchema,
+        schema: createForgedCaseBlueprintSchema({
+          ...(input.preferredPuzzleKind ? { preferredPuzzleKind: input.preferredPuzzleKind } : {}),
+        }),
         jsonSchemaName: "case_blueprint",
         jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
         messages: buildForgeMessages(input.premise, forgeOptions),
@@ -62,7 +64,9 @@ export async function POST(request: Request) {
       };
     }
 
-    const validated = validateBlueprintIntegrity(blueprint);
+    const validated = validateBlueprintIntegrity(blueprint, {
+      ...(input.preferredPuzzleKind ? { preferredPuzzleKind: input.preferredPuzzleKind } : {}),
+    });
     const caseToken = sealBlueprint(validated);
     return jsonResponse({
       ok: true,

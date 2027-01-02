@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { CaseBlueprintSchema, isPuzzleSolutionSubmittable, type CaseBlueprint } from "./schema";
+import {
+  CaseBlueprintSchema,
+  isPuzzleSolutionSubmittable,
+  type CaseBlueprint,
+  type InlinePuzzle,
+} from "./schema";
+
+export type PreferredPuzzleKindOption = "auto" | InlinePuzzle["kind"];
+
+export interface ForgeBlueprintValidationOptions {
+  preferredPuzzleKind?: PreferredPuzzleKindOption;
+}
 
 export class BlueprintIntegrityError extends Error {
   readonly issues: string[];
@@ -11,7 +22,10 @@ export class BlueprintIntegrityError extends Error {
   }
 }
 
-export function collectForgedBlueprintIssues(blueprint: CaseBlueprint): string[] {
+export function collectForgedBlueprintIssues(
+  blueprint: CaseBlueprint,
+  options?: ForgeBlueprintValidationOptions,
+): string[] {
   const issues: string[] = [];
   const suspectIds = new Set(blueprint.suspects.map((suspect) => suspect.id));
   const initialClueIds = new Set(
@@ -26,6 +40,15 @@ export function collectForgedBlueprintIssues(blueprint: CaseBlueprint): string[]
   }
   if (blueprint.hiddenTruth.keyContradictions.length !== 2) {
     issues.push("hiddenTruth.keyContradictions: forged cases must define exactly 2 key contradictions");
+  }
+  if (
+    options?.preferredPuzzleKind &&
+    options.preferredPuzzleKind !== "auto" &&
+    blueprint.puzzle.kind !== options.preferredPuzzleKind
+  ) {
+    issues.push(
+      `puzzle.kind: expected "${options.preferredPuzzleKind}" but received "${blueprint.puzzle.kind}"`,
+    );
   }
   if (!isPuzzleSolutionSubmittable(blueprint.puzzle)) {
     issues.push(`puzzle.solution: invalid format for ${blueprint.puzzle.kind}`);
@@ -62,19 +85,28 @@ export function collectForgedBlueprintIssues(blueprint: CaseBlueprint): string[]
   return issues;
 }
 
-export const ForgedCaseBlueprintSchema: z.ZodType<CaseBlueprint> = z.preprocess(
-  (input) =>
-    typeof input === "object" && input !== null && !Array.isArray(input)
-      ? { ...input, theme: "custom_noir" }
-      : input,
-  CaseBlueprintSchema.superRefine((blueprint, ctx) => {
-    for (const issue of collectForgedBlueprintIssues(blueprint)) {
-      ctx.addIssue({ code: "custom", message: issue });
-    }
-  }),
-);
+export function createForgedCaseBlueprintSchema(
+  options?: ForgeBlueprintValidationOptions,
+): z.ZodType<CaseBlueprint> {
+  return z.preprocess(
+    (input) =>
+      typeof input === "object" && input !== null && !Array.isArray(input)
+        ? { ...input, theme: "custom_noir" }
+        : input,
+    CaseBlueprintSchema.superRefine((blueprint, ctx) => {
+      for (const issue of collectForgedBlueprintIssues(blueprint, options)) {
+        ctx.addIssue({ code: "custom", message: issue });
+      }
+    }),
+  );
+}
 
-export function validateBlueprintIntegrity(input: unknown): CaseBlueprint {
+export const ForgedCaseBlueprintSchema: z.ZodType<CaseBlueprint> = createForgedCaseBlueprintSchema();
+
+export function validateBlueprintIntegrity(
+  input: unknown,
+  options?: ForgeBlueprintValidationOptions,
+): CaseBlueprint {
   const normalizedInput =
     typeof input === "object" && input !== null && !Array.isArray(input)
       ? { ...input, theme: "custom_noir" }
@@ -90,7 +122,7 @@ export function validateBlueprintIntegrity(input: unknown): CaseBlueprint {
   }
 
   const blueprint = parsed.data;
-  const issues = collectForgedBlueprintIssues(blueprint);
+  const issues = collectForgedBlueprintIssues(blueprint, options);
   if (issues.length > 0) {
     throw new BlueprintIntegrityError(issues);
   }

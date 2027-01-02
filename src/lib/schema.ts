@@ -303,6 +303,7 @@ export const SessionLedgerSchema = z.object({
   turn: z.number().int().min(0).max(50),
   unlockedClueIds: z.array(idSchema),
   puzzleSolved: z.boolean(),
+  puzzleSolvedTurn: z.number().int().min(0).max(50).optional(),
   verifiedContradictionIds: z.array(idSchema),
   suspectComposure: z.record(z.string(), z.number().int().min(0).max(100)),
   statements: z.array(

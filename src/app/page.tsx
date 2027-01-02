@@ -33,6 +33,7 @@ export default function HomePage() {
   const [careerStamps, setCareerStamps] = useState<Record<string, CaseCareerStamp>>({});
   const [forgedSessions, setForgedSessions] = useState<StoredSession[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
   const handleEngineChange = useCallback((next: EngineAvailability) => setEngineAvailability(next), []);
   const engineUnavailable = engineAvailability === "unavailable";
@@ -195,6 +196,15 @@ export default function HomePage() {
                 {forgedSessions.length} saved in this browser
               </p>
             </div>
+            {archiveError && (
+              <div
+                role="alert"
+                data-archive-error="true"
+                className="mt-4 border border-crimson-seal bg-crimson-seal/10 px-4 py-2.5 text-xs text-stage-chalk"
+              >
+                {archiveError}
+              </div>
+            )}
             <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {forgedSessions.map((item) => (
                 <article
@@ -230,8 +240,12 @@ export default function HomePage() {
                             const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(item.caseToken!)}`;
                             await navigator.clipboard.writeText(link);
                             setCopiedId(item.sessionId);
+                            setArchiveError(null);
                           } catch {
                             setCopiedId(null);
+                            setArchiveError(
+                              "Clipboard access is unavailable in this browser — open the session to share its URL manually.",
+                            );
                           }
                         }}
                         className="border border-stage-line px-3 py-1.5 text-xs text-stage-chalk hover:border-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
@@ -242,7 +256,13 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => {
-                        clearSession(item.sessionId);
+                        if (!clearSession(item.sessionId)) {
+                          setArchiveError(
+                            "Could not remove that commission from browser storage. Check storage permissions and try again.",
+                          );
+                          return;
+                        }
+                        setArchiveError(null);
                         refreshArchive();
                       }}
                       className="border border-stage-line px-2.5 py-1.5 text-xs text-muted-chalk hover:border-crimson-seal hover:text-crimson-seal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"

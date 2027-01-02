@@ -50,6 +50,7 @@ export class Step5UpstreamError extends Error {
   readonly retryable = true;
   readonly status: number | undefined;
   readonly kind: Step5UpstreamErrorKind;
+  readonly partialUsage: Step5Usage | undefined;
 
   constructor(
     message = "Step 5 is unavailable",
@@ -57,6 +58,7 @@ export class Step5UpstreamError extends Error {
       status?: number;
       kind?: Step5UpstreamErrorKind;
       code?: "UPSTREAM_UNAVAILABLE" | "UPSTREAM_TIMEOUT" | "UPSTREAM_NETWORK";
+      partialUsage?: Step5Usage;
     } = {},
   ) {
     super(message);
@@ -64,6 +66,7 @@ export class Step5UpstreamError extends Error {
     this.status = options.status;
     this.kind = options.kind ?? "http";
     this.code = options.code ?? "UPSTREAM_UNAVAILABLE";
+    this.partialUsage = options.partialUsage;
   }
 }
 
@@ -144,7 +147,7 @@ function formatZodError(error: z.ZodError): string {
     .join("; ");
 }
 
-function addUsage(total: Step5Usage, delta: Step5Usage): Step5Usage {
+export function addUsage(total: Step5Usage, delta: Step5Usage): Step5Usage {
   return {
     promptTokens: total.promptTokens + delta.promptTokens,
     completionTokens: total.completionTokens + delta.completionTokens,
@@ -154,11 +157,22 @@ function addUsage(total: Step5Usage, delta: Step5Usage): Step5Usage {
   };
 }
 
-function assertWithinDeadline(deadlineAt: number | undefined, now: () => number): void {
+function withPartialUsage(usage: Step5Usage): { partialUsage?: Step5Usage } {
+  return usage.totalTokens > 0 || usage.promptTokens > 0 || usage.completionTokens > 0
+    ? { partialUsage: usage }
+    : {};
+}
+
+function assertWithinDeadline(
+  deadlineAt: number | undefined,
+  now: () => number,
+  cumulativeUsage: Step5Usage,
+): void {
   if (deadlineAt !== undefined && now() >= deadlineAt) {
     throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
       kind: "timeout",
       code: "UPSTREAM_TIMEOUT",
+      ...withPartialUsage(cumulativeUsage),
     });
   }
 }
@@ -169,17 +183,19 @@ function classifyTransportFailure(
   elapsedMs: number,
   attemptTimeoutMs: number,
   fallbackMessage: string,
+  cumulativeUsage: Step5Usage,
 ): Step5UpstreamError {
   const errorName = error instanceof Error ? error.name : "";
   if (signal.aborted || errorName === "AbortError" || errorName === "TimeoutError") {
     return new Step5UpstreamError(
       `Step 5 request timed out after ${elapsedMs} ms (limit ${attemptTimeoutMs} ms)`,
-      { kind: "timeout", code: "UPSTREAM_TIMEOUT" },
+      { kind: "timeout", code: "UPSTREAM_TIMEOUT", ...withPartialUsage(cumulativeUsage) },
     );
   }
   return new Step5UpstreamError(fallbackMessage, {
     kind: "network",
     code: "UPSTREAM_NETWORK",
+    ...withPartialUsage(cumulativeUsage),
   });
 }
 
@@ -225,6 +241,7 @@ export async function callStep5Structured<T>(
       throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
         kind: "timeout",
         code: "UPSTREAM_TIMEOUT",
+        ...withPartialUsage(cumulativeUsage),
       });
     }
     let response: Response;
@@ -253,6 +270,7 @@ export async function callStep5Structured<T>(
         elapsedMs,
         attemptTimeoutMs,
         `Step 5 network request failed after ${elapsedMs} ms`,
+        cumulativeUsage,
       );
     }
 
@@ -267,9 +285,10 @@ export async function callStep5Structured<T>(
         elapsedMs,
         attemptTimeoutMs,
         "Step 5 returned an unreadable response",
+        cumulativeUsage,
       );
     }
-    assertWithinDeadline(options.deadlineAt, now);
+    assertWithinDeadline(options.deadlineAt, now, cumulativeUsage);
     let payload: unknown;
     let envelopeParseError: unknown;
     try {
@@ -296,6 +315,7 @@ export async function callStep5Structured<T>(
       throw new Step5UpstreamError(`Step 5 request failed with HTTP ${response.status}`, {
         status: response.status,
         kind: "http",
+        ...withPartialUsage(cumulativeUsage),
       });
     }
 
@@ -309,7 +329,7 @@ export async function callStep5Structured<T>(
       if (!validated.success) {
         throw validated.error;
       }
-      assertWithinDeadline(options.deadlineAt, now);
+      assertWithinDeadline(options.deadlineAt, now, cumulativeUsage);
 
       return {
         data: validated.data,

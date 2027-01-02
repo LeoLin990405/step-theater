@@ -4,10 +4,12 @@ import {
   FORGE_TOTAL_BUDGET_MS,
 } from "./forge-timing";
 import {
+  addUsage,
   callStep5Structured,
   Step5UpstreamError,
   type CallStep5StructuredOptions,
   type Step5StructuredResult,
+  type Step5Usage,
 } from "./stepfun-client";
 
 export interface ForgeCaseWithTimeoutHedgeOptions<T>
@@ -46,18 +48,25 @@ export async function forgeCaseWithTimeoutHedge<T>(
     });
   }
 
-  const finish = (result: Step5StructuredResult<T>, attempts: 1 | 2, retriedAfterTimeout: boolean) => {
+  const finish = (
+    result: Step5StructuredResult<T>,
+    attempts: 1 | 2,
+    retriedAfterTimeout: boolean,
+    carriedUsage?: Step5Usage,
+  ) => {
+    const usage = carriedUsage ? addUsage(carriedUsage, result.usage) : result.usage;
     if (now() >= deadlineAt) {
       throw new Step5UpstreamError("Step 5 request exceeded its total time budget", {
         kind: "timeout",
         code: "UPSTREAM_TIMEOUT",
+        partialUsage: usage,
       });
     }
     return {
       data: result.data,
       latencyMs: Math.max(0, Math.round(now() - startedAt)),
       repaired: result.repaired,
-      usage: result.usage,
+      usage,
       attempts,
       retriedAfterTimeout,
     };
@@ -87,6 +96,6 @@ export async function forgeCaseWithTimeoutHedge<T>(
       deadlineAt,
       now,
     });
-    return finish(result, 2, true);
+    return finish(result, 2, true, error.partialUsage);
   }
 }

@@ -106,9 +106,11 @@ export function TheaterMarquee({
                 >
                   {openingId === summary.id
                     ? "Raising the curtain..."
-                    : stamp?.status === "in_progress"
-                      ? "Resume Stage"
-                      : "Enter Stage"}
+                    : stamp?.resumableTurn !== undefined
+                      ? `Resume Stage (Turn ${String(stamp.resumableTurn).padStart(2, "0")})`
+                      : stamp?.status === "in_progress"
+                        ? `Resume Stage (Turn ${String(stamp.turn).padStart(2, "0")})`
+                        : "Enter Stage"}
                 </button>
               </div>
             </article>
