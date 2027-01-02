@@ -21,6 +21,7 @@ module step_theater_v2 {
   var outcome: str
   var verdictSealed: bool
   var clientVisibleSecrets: Set[str]
+  var staleWritesBlocked: int
 
   action init = all {
     turn' = 0,
@@ -32,6 +33,7 @@ module step_theater_v2 {
     outcome' = "open",
     verdictSealed' = false,
     clientVisibleSecrets' = Set(),
+    staleWritesBlocked' = 0,
   }
 
   action adversarialLlmUnlock = {
@@ -50,6 +52,7 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      staleWritesBlocked' = staleWritesBlocked,
     }
   }
 
@@ -67,6 +70,7 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      staleWritesBlocked' = staleWritesBlocked,
     }
   }
 
@@ -87,6 +91,7 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      staleWritesBlocked' = staleWritesBlocked,
     }
   }
 
@@ -107,6 +112,7 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      staleWritesBlocked' = staleWritesBlocked,
     }
   }
 
@@ -123,6 +129,7 @@ module step_theater_v2 {
     outcome' = outcome,
     verdictSealed' = verdictSealed,
     clientVisibleSecrets' = clientVisibleSecrets,
+    staleWritesBlocked' = staleWritesBlocked,
   }
 
   // Input-parameterized accusation matching production gradeAccusation:
@@ -147,6 +154,28 @@ module step_theater_v2 {
       composure' = composure,
       presentedClueId' = presentedClueId,
       clientVisibleSecrets' = Set("hiddenTruth"),
+      staleWritesBlocked' = staleWritesBlocked,
+    }
+  }
+
+  // Models an adversarial late/concurrent tab write arriving at saveSessionWithResult()
+  // and getting blocked by the monotonic storage CAS guard.
+  action concurrentStaleWriteCAS = {
+    nondet staleTurn = oneOf(Set(0, 1, 2, 3, 4))
+    nondet stalePuzzle = oneOf(Set(true, false))
+    val isStale = verdictSealed or (staleTurn < turn) or (puzzleSolved and not(stalePuzzle))
+    all {
+      isStale,
+      turn' = turn,
+      unlockedClues' = unlockedClues,
+      puzzleSolved' = puzzleSolved,
+      verifiedContradictions' = verifiedContradictions,
+      composure' = composure,
+      presentedClueId' = presentedClueId,
+      outcome' = outcome,
+      verdictSealed' = verdictSealed,
+      clientVisibleSecrets' = clientVisibleSecrets,
+      staleWritesBlocked' = staleWritesBlocked + 1,
     }
   }
 
@@ -161,6 +190,7 @@ module step_theater_v2 {
     outcome' = "open",
     verdictSealed' = false,
     clientVisibleSecrets' = Set(),
+    staleWritesBlocked' = staleWritesBlocked,
   }
 
   action step = any {
@@ -170,6 +200,7 @@ module step_theater_v2 {
     adversarialLlmComposure,
     solvePuzzle,
     accuse,
+    concurrentStaleWriteCAS,
     replayCase,
   }
 
@@ -202,4 +233,5 @@ module step_theater_v2 {
   val witnessNoPartial = outcome != "partial"
   val witnessNoColdCase = outcome != "cold_case"
   val witnessNoPuzzleSolved = not(puzzleSolved)
+  val witnessNoStaleBlocked = staleWritesBlocked == 0
 }

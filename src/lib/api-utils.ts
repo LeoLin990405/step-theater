@@ -34,9 +34,38 @@ export function errorResponse(error: ApiError): Response {
   );
 }
 
+export const MAX_JSON_BODY_BYTES = 256 * 1024;
+
 export async function readJson(request: Request): Promise<unknown> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (Number.isFinite(parsedLength) && parsedLength > MAX_JSON_BODY_BYTES) {
+      throw new ApiError(
+        "PAYLOAD_TOO_LARGE",
+        `Request body exceeds ${MAX_JSON_BODY_BYTES} byte limit`,
+        413,
+      );
+    }
+  }
+
+  let raw: string;
   try {
-    return (await request.json()) as unknown;
+    raw = await request.text();
+  } catch {
+    throw new ApiError("INVALID_JSON", "Request body could not be read", 400);
+  }
+
+  if (Buffer.byteLength(raw, "utf8") > MAX_JSON_BODY_BYTES) {
+    throw new ApiError(
+      "PAYLOAD_TOO_LARGE",
+      `Request body exceeds ${MAX_JSON_BODY_BYTES} byte limit`,
+      413,
+    );
+  }
+
+  try {
+    return JSON.parse(raw) as unknown;
   } catch {
     throw new ApiError("INVALID_JSON", "Request body must be valid JSON", 400);
   }

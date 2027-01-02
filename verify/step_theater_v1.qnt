@@ -1,7 +1,8 @@
-// Phase 1/2 mutation witness for the Continuity Guard & secret-isolation bugs
-// that existed before hardening: a client could present a locked clue and have
-// it unlocked, the LLM could unlock the puzzle reward before puzzleSolved, and
-// a buggy pre-verdict response could expose hiddenTruth to the client.
+// Phase 1/2/10 mutation witness for the Continuity Guard, secret-isolation, and
+// pre-CAS concurrent-tab storage bugs: a client could present a locked clue and
+// have it unlocked, the LLM could unlock the puzzle reward before puzzleSolved,
+// a buggy pre-verdict response could expose hiddenTruth, and an unguarded late
+// response from a second tab/mount could overwrite a sealed verdict.
 module step_theater_v1 {
   pure val PuzzleRewardClue = 3
 
@@ -10,6 +11,7 @@ module step_theater_v1 {
   var puzzleSolved: bool
   var presentedClueId: int
   var verdictSealed: bool
+  var verdictErased: bool
   var clientVisibleSecrets: Set[str]
 
   action init = all {
@@ -18,6 +20,7 @@ module step_theater_v1 {
     puzzleSolved' = false,
     presentedClueId' = 0,
     verdictSealed' = false,
+    verdictErased' = false,
     clientVisibleSecrets' = Set(),
   }
 
@@ -30,6 +33,7 @@ module step_theater_v1 {
       unlockSource' = unlockSource.put(clue, "client_present"),
       puzzleSolved' = puzzleSolved,
       verdictSealed' = verdictSealed,
+      verdictErased' = verdictErased,
       clientVisibleSecrets' = clientVisibleSecrets,
     }
   }
@@ -42,6 +46,7 @@ module step_theater_v1 {
     unlockSource' = unlockSource.put(PuzzleRewardClue, "llm"),
     puzzleSolved' = false,
     verdictSealed' = verdictSealed,
+    verdictErased' = verdictErased,
     clientVisibleSecrets' = clientVisibleSecrets,
   }
 
@@ -52,13 +57,40 @@ module step_theater_v1 {
     unlockSource' = unlockSource,
     puzzleSolved' = puzzleSolved,
     verdictSealed' = false,
+    verdictErased' = verdictErased,
     clientVisibleSecrets' = Set("hiddenTruth"),
+  }
+
+  action sealVerdict = all {
+    not(verdictSealed),
+    presentedClueId' = presentedClueId,
+    unlockedClues' = unlockedClues,
+    unlockSource' = unlockSource,
+    puzzleSolved' = puzzleSolved,
+    verdictSealed' = true,
+    verdictErased' = verdictErased,
+    clientVisibleSecrets' = Set("hiddenTruth"),
+  }
+
+  // Models the Round-2 pre-CAS bug: a late response from an unmounted StageShell
+  // or second tab overwrites a sealed verdict with a stale pre-verdict snapshot.
+  action buggyStaleTabOverwritesVerdict = all {
+    verdictSealed,
+    presentedClueId' = presentedClueId,
+    unlockedClues' = unlockedClues,
+    unlockSource' = unlockSource,
+    puzzleSolved' = puzzleSolved,
+    verdictSealed' = false,
+    verdictErased' = true,
+    clientVisibleSecrets' = Set(),
   }
 
   action step = any {
     adversarialClientPresentsLocked,
     adversarialLlmUnlocksPuzzleReward,
     buggyPreVerdictSecretLeak,
+    sealVerdict,
+    buggyStaleTabOverwritesVerdict,
   }
 
   val invNoClientAutoUnlock =
@@ -68,5 +100,12 @@ module step_theater_v1 {
 
   val invSecretIsolation = not(verdictSealed) implies clientVisibleSecrets.size() == 0
 
-  val invAll = and(invNoClientAutoUnlock, invPuzzleRewardGate, invSecretIsolation)
+  val invVerdictIrreversible = not(verdictErased)
+
+  val invAll = and(
+    invNoClientAutoUnlock,
+    invPuzzleRewardGate,
+    invSecretIsolation,
+    invVerdictIrreversible
+  )
 }

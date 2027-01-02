@@ -116,7 +116,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       id: "tla",
       name: "TLA+ TLC",
       verdict: "MODEL_CHECKED_EXHAUSTIVE",
-      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with input-parameterized accusation grading, turn-neutral puzzle solving, post-verdict reveal, and deadlock checking enabled.`,
+      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with input-parameterized accusation grading, concurrent stale-write CAS rejection, turn-neutral puzzle solving, post-verdict reveal, and deadlock checking enabled.`,
       status: statusOf(tlc),
     },
     {
@@ -124,7 +124,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       name: "Quint",
       verdict: "FUZZED_ZERO_VIOLATIONS",
       evidence:
-        "500 randomized samples × 25 steps over the hardened adversarial state machine with input-parameterized accusation grading, non-tautological pre-verdict secret isolation, and 4 reachability witnesses.",
+        "500 randomized samples × 25 steps over the hardened adversarial state machine with input-parameterized accusation grading, concurrent stale-write CAS rejection, non-tautological secret isolation, and 5 reachability witnesses.",
       status: statusOf(quint),
     },
     {
@@ -132,7 +132,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       name: "Live Hypothesis",
       verdict: "FUZZED_ZERO_VIOLATIONS",
       evidence:
-        "Property tests call the live TypeScript Continuity Guard, projection, verdict, and token modules through the stdio bridge.",
+        "9 live-code property suites call the production TypeScript Continuity Guard, secret-leak guard, projection, verdict, token, monotonic storage CAS, cross-midnight timeline, readiness, and composure modules through the stdio bridge.",
       status: statusOf(hypothesis),
     },
   ],

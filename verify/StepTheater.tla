@@ -22,11 +22,11 @@ ContradictionClue(contradictionId) ==
 
 VARIABLES turn, unlockedClues, puzzleSolved, verifiedContradictions,
           composure, presentedClueId, outcome, verdictSealed,
-          clientVisibleSecrets
+          clientVisibleSecrets, staleBlockedCount
 
 vars == <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
           composure, presentedClueId, outcome, verdictSealed,
-          clientVisibleSecrets>>
+          clientVisibleSecrets, staleBlockedCount>>
 
 Init ==
   /\ turn = 0
@@ -38,6 +38,7 @@ Init ==
   /\ outcome = "open"
   /\ verdictSealed = FALSE
   /\ clientVisibleSecrets = {}
+  /\ staleBlockedCount = 0
 
 AdversarialLlmUnlock ==
   \E clue \in ClueIds \ {"c1"} :
@@ -50,7 +51,7 @@ AdversarialLlmUnlock ==
          ELSE unlockedClues
     /\ UNCHANGED <<puzzleSolved, verifiedContradictions, composure,
                    presentedClueId, outcome, verdictSealed,
-                   clientVisibleSecrets>>
+                   clientVisibleSecrets, staleBlockedCount>>
 
 AdversarialClientPresent ==
   \E clue \in ClueIds :
@@ -59,7 +60,8 @@ AdversarialClientPresent ==
     /\ turn' = turn + 1
     /\ presentedClueId' = IF clue \in unlockedClues THEN clue ELSE ""
     /\ UNCHANGED <<unlockedClues, puzzleSolved, verifiedContradictions,
-                   composure, outcome, verdictSealed, clientVisibleSecrets>>
+                   composure, outcome, verdictSealed, clientVisibleSecrets,
+                   staleBlockedCount>>
 
 AdversarialLlmContradiction ==
   \E contradictionId \in ContradictionIds :
@@ -74,7 +76,7 @@ AdversarialLlmContradiction ==
             ELSE verifiedContradictions
        /\ UNCHANGED <<unlockedClues, puzzleSolved, composure,
                       presentedClueId, outcome, verdictSealed,
-                      clientVisibleSecrets>>
+                      clientVisibleSecrets, staleBlockedCount>>
 
 AdversarialLlmComposure ==
   \E suspectId \in SuspectIds, rawDelta \in DeltaSamples :
@@ -87,7 +89,7 @@ AdversarialLlmComposure ==
                                 Clamp(rawDelta, -35, 15), 0, 100)]
     /\ UNCHANGED <<unlockedClues, puzzleSolved, verifiedContradictions,
                    presentedClueId, outcome, verdictSealed,
-                   clientVisibleSecrets>>
+                   clientVisibleSecrets, staleBlockedCount>>
 
 \* Turn-neutral deterministic puzzle solve (allowed even when turn = MaxTurns).
 SolvePuzzle ==
@@ -96,7 +98,8 @@ SolvePuzzle ==
   /\ puzzleSolved' = TRUE
   /\ unlockedClues' = unlockedClues \cup {PuzzleReward}
   /\ UNCHANGED <<turn, verifiedContradictions, composure, presentedClueId,
-                 outcome, verdictSealed, clientVisibleSecrets>>
+                 outcome, verdictSealed, clientVisibleSecrets,
+                 staleBlockedCount>>
 
 \* Input-parameterized accusation matching production gradeAccusation:
 \* outcome is computed deterministically from (accusedCulprit, submittedClues \cap unlockedClues)
@@ -114,7 +117,21 @@ Accuse ==
        /\ verdictSealed' = TRUE
        /\ clientVisibleSecrets' = {"hiddenTruth"}
        /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
-                      composure, presentedClueId>>
+                      composure, presentedClueId, staleBlockedCount>>
+
+\* Models an adversarial late/concurrent tab write arriving at saveSessionWithResult()
+\* with an arbitrary snapshot (staleTurn, stalePuzzle, staleVerdict = FALSE):
+\* the monotonic CAS guard rejects every regression of verdict, turn, or puzzleSolved.
+ConcurrentStaleWriteCAS ==
+  \E staleTurn \in 0..MaxTurns, stalePuzzle \in BOOLEAN :
+    LET isStale ==
+          verdictSealed \/ (staleTurn < turn) \/ (puzzleSolved /\ ~stalePuzzle)
+    IN /\ isStale
+       /\ staleBlockedCount < 1
+       /\ staleBlockedCount' = 1
+       /\ UNCHANGED <<turn, unlockedClues, puzzleSolved, verifiedContradictions,
+                      composure, presentedClueId, outcome, verdictSealed,
+                      clientVisibleSecrets>>
 
 ReplayCase ==
   /\ verdictSealed
@@ -127,6 +144,7 @@ ReplayCase ==
   /\ outcome' = "open"
   /\ verdictSealed' = FALSE
   /\ clientVisibleSecrets' = {}
+  /\ staleBlockedCount' = 0
 
 Next ==
   \/ AdversarialLlmUnlock
@@ -135,6 +153,7 @@ Next ==
   \/ AdversarialLlmComposure
   \/ SolvePuzzle
   \/ Accuse
+  \/ ConcurrentStaleWriteCAS
   \/ ReplayCase
 
 Spec == Init /\ [][Next]_vars

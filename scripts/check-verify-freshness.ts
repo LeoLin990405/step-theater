@@ -19,10 +19,12 @@ export const TRACKED_VERIFY_FILES = [
   "verify/verify_verdict_z3_v1_witness.py",
   "verify/vf.json",
   // Live TypeScript safety core locked to formal verification report freshness:
+  "src/lib/case-timeline.ts",
   "src/lib/continuity-guard.ts",
   "src/lib/schema.ts",
   "src/lib/sealed-token.ts",
   "src/lib/secret-leak-guard.ts",
+  "src/lib/storage.ts",
   "src/lib/verdict.ts",
 ] as const;
 
@@ -111,7 +113,7 @@ export function checkVerifyFreshness(rootDir = ROOT): { ok: boolean; errors: str
   if (report.verdict !== "pass") {
     errors.push(`verification_report.json verdict is '${report.verdict ?? "missing"}', expected 'pass'`);
   }
-  if (!Array.isArray(report.checks) || report.checks.length < 16 || report.checks.some((c) => !c.passed)) {
+  if (!Array.isArray(report.checks) || report.checks.length < 18 || report.checks.some((c) => !c.passed)) {
     errors.push("verification_report.json has missing or failing checks");
   }
 

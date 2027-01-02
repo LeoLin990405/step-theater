@@ -1,16 +1,33 @@
 import { createInterface } from "node:readline";
 import { getFlagshipCase } from "../src/cases";
+import { computeCaseReadiness } from "../src/lib/case-readiness";
+import { buildPublicCaseTimeline } from "../src/lib/case-timeline";
+import { computeSuspectComposureHistory } from "../src/lib/composure-history";
 import { applyContinuityGuard } from "../src/lib/continuity-guard";
 import {
   createInitialLedger,
   projectPublicCase,
   type CaseBlueprint,
+  type PublicCaseView,
   type SessionLedger,
   type StageBeat,
 } from "../src/lib/schema";
-import { gradeAccusation } from "../src/lib/verdict";
 import { sealBlueprint, unsealBlueprint } from "../src/lib/sealed-token";
 import type { AccusationInput } from "../src/lib/stepfun-prompts";
+import {
+  createStoredSession,
+  loadSession,
+  saveSessionWithResult,
+  type SessionStorage,
+} from "../src/lib/storage";
+import { gradeAccusation } from "../src/lib/verdict";
+
+interface StorageCasStep {
+  turn: number;
+  puzzleSolved: boolean;
+  sealVerdict: boolean;
+  extraClues: number;
+}
 
 type BridgeRequest =
   | { op: "fixture"; caseId?: string }
@@ -31,11 +48,94 @@ type BridgeRequest =
       accusation: AccusationInput;
     }
   | { op: "seal"; blueprint: CaseBlueprint; secret?: string }
-  | { op: "unseal"; token: string; secret?: string };
+  | { op: "unseal"; token: string; secret?: string }
+  | { op: "storage_cas"; blueprint: CaseBlueprint; steps: StorageCasStep[] }
+  | { op: "timeline"; caseView: PublicCaseView; ledger: SessionLedger }
+  | { op: "readiness_and_composure"; caseView: PublicCaseView; ledger: SessionLedger };
 
 type BridgeResponse =
   | { ok: true; [key: string]: unknown }
   | { ok: false; error: string };
+
+function createMemoryStorage(): SessionStorage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+  };
+}
+
+function runStorageCasSequence(blueprint: CaseBlueprint, steps: StorageCasStep[]) {
+  const storage = createMemoryStorage();
+  const fullView = projectPublicCase(
+    blueprint,
+    blueprint.clues.map((c) => c.id),
+  );
+  const base = createStoredSession(fullView);
+  const initialClues = blueprint.clues.filter((c) => c.startsUnlocked).map((c) => c.id);
+  const allClues = blueprint.clues.map((c) => c.id);
+  const trace: Array<{
+    accepted: boolean;
+    reason?: string;
+    storedTurn: number;
+    storedPuzzle: boolean;
+    storedVerdict: boolean;
+    storedClues: number;
+    revision: number;
+  }> = [];
+
+  for (const step of steps) {
+    const clueCount = Math.min(allClues.length, initialClues.length + step.extraClues);
+    const unlockedClueIds = allClues.slice(0, clueCount);
+    const candidateLedger: SessionLedger = {
+      ...base.ledger,
+      turn: step.turn,
+      puzzleSolved: step.puzzleSolved,
+      unlockedClueIds,
+      ...(step.sealVerdict
+        ? {
+            verdict: gradeAccusation(
+              blueprint,
+              { ...base.ledger, turn: step.turn, puzzleSolved: step.puzzleSolved, unlockedClueIds },
+              {
+                suspectId: blueprint.hiddenTruth.culpritId,
+                clueIds: unlockedClueIds,
+                motive: "Hypothesis storage CAS fuzz verdict",
+              },
+            ),
+          }
+        : {}),
+    };
+    const result = saveSessionWithResult(
+      { ...base, ledger: candidateLedger, updatedAt: Date.now() },
+      storage,
+    );
+    const current = loadSession(base.sessionId, storage)!;
+    trace.push({
+      accepted: result.ok,
+      ...(result.ok ? {} : { reason: result.reason }),
+      storedTurn: current.ledger.turn,
+      storedPuzzle: current.ledger.puzzleSolved,
+      storedVerdict: Boolean(current.ledger.verdict),
+      storedClues: current.ledger.unlockedClueIds.length,
+      revision: current.revision ?? 0,
+    });
+  }
+  return trace;
+}
 
 function handle(request: BridgeRequest): BridgeResponse {
   switch (request.op) {
@@ -73,6 +173,20 @@ function handle(request: BridgeRequest): BridgeResponse {
       return { ok: true, token: sealBlueprint(request.blueprint, request.secret) };
     case "unseal":
       return { ok: true, blueprint: unsealBlueprint(request.token, request.secret) };
+    case "storage_cas":
+      return { ok: true, trace: runStorageCasSequence(request.blueprint, request.steps) };
+    case "timeline":
+      return { ok: true, events: buildPublicCaseTimeline(request.caseView, request.ledger) };
+    case "readiness_and_composure": {
+      const readiness = computeCaseReadiness(request.caseView, request.ledger, []);
+      const histories = Object.fromEntries(
+        request.caseView.suspects.map((suspect) => [
+          suspect.id,
+          computeSuspectComposureHistory(suspect, request.ledger),
+        ]),
+      );
+      return { ok: true, readiness, histories };
+    }
     default:
       return { ok: false, error: "UNKNOWN_OPERATION" };
   }

@@ -11,11 +11,11 @@ The authoritative machine output is [`verify/verification_report.json`](../verif
 | **Z3 SMT** | `PROVED_UNSAT` | Score bounds `0..100`, exact `100` attainability, zero score for a wrong culprit with no evidence, strict `solved > partial > cold_case` score ordering, and composure clamping. |
 | **SymPy** | `SYMBOLIC_PROVED` | Closed-form verdict monotonicity/bounds and every feasible composure-clamp branch, including the Lipschitz step bound. |
 | **Lean 4** | `PROVED_LEAN · 0 sorry` | Eight kernel-checked theorems: clamp bounds, composure step bounds, composure Lipschitz bound, verdict score bounds, `100` attainability, zero-evidence wrong score, strict tier order, and the v2 token minimum-length bound. |
-| **TLA+ TLC** | `MODEL_CHECKED_EXHAUSTIVE` | Exhaustive BFS over the configured finite state graph: **9,648 distinct states** (96,502 generated), input-parameterized `Accuse`, turn-neutral `SolvePuzzle`, deadlock checking enabled, no invariant violations. |
-| **Quint** | `FUZZED_ZERO_VIOLATIONS` | Hardened adversarial state machine over **500 samples × 25 steps**, with input-parameterized `accuse`, puzzle, clue, contradiction, composure, verdict, replay, and non-tautological secret-isolation invariants. |
-| **Live Hypothesis** | `FUZZED_ZERO_VIOLATIONS` | Property tests invoke the live TypeScript modules through `scripts/vf-bridge.ts`; the current report records four passing property suites with 150/100/120/100 generated examples. |
+| **TLA+ TLC** | `MODEL_CHECKED_EXHAUSTIVE` | Exhaustive BFS over the configured finite state graph: **19,295 distinct states** (327,388 generated), input-parameterized `Accuse`, concurrent stale-write CAS rejection (`ConcurrentStaleWriteCAS`), turn-neutral `SolvePuzzle`, deadlock checking enabled, no invariant violations. |
+| **Quint** | `FUZZED_ZERO_VIOLATIONS` | Hardened adversarial state machine over **500 samples × 25 steps**, with input-parameterized `accuse`, `concurrentStaleWriteCAS`, puzzle, clue, contradiction, composure, verdict, replay, and non-tautological secret-isolation invariants. |
+| **Live Hypothesis** | `FUZZED_ZERO_VIOLATIONS` | 9 live-code property suites invoke the production TypeScript modules through `scripts/vf-bridge.ts` (Continuity Guard, Secret-Leak Guard v1/v2, public projection, accusation grading, v2 sealed tokens, monotonic storage CAS, cross-midnight timeline overlaps, and readiness/composure bounds). |
 
-The suite also reports **`9/9 [WITN]`** expected-failure checks (including the automated Z3 `v1` CEGIS witness `verify_verdict_z3_v1_witness.py`, four `v1` Quint fault witnesses, and four `v2` reachability witnesses for `solved`, `partial`, `cold_case`, and `puzzleSolved`). These are not passes in the ordinary sense: each witness must fail with a concrete counterexample or reachability trace, proving that the model can detect the original bug or reach the hardened state.
+The suite also reports **`11/11 [WITN]`** expected-failure checks (automated Z3 `v1` CEGIS witness `verify_verdict_z3_v1_witness.py`, five `v1` Quint fault witnesses including `invVerdictIrreversible` for pre-CAS concurrent tab verdict erasure, and five `v2` reachability witnesses for `solved`, `partial`, `cold_case`, `puzzleSolved`, and `staleWritesBlocked`). These are not passes in the ordinary sense: each witness must fail with a concrete counterexample or reachability trace, proving that the model can detect the original bug or reach the hardened state.
 
 ## CEGIS counterexamples caught in `verdict.ts`
 
@@ -103,7 +103,7 @@ python3 ~/.agents/skills/verification-first/scripts/vf.py pytest -q verify/test_
 Press `I` to open the Director Inspector. It keeps live Step 5 telemetry visible and adds three views:
 
 1. **Sanitized StageBeat** — client-safe structured output only.
-2. **Formal Proofs** — all six engines, exact verdict tiers, `9/9 [WITN]`, CEGIS fixes, assumptions, and unverified boundaries.
+2. **Formal Proofs** — all six engines, exact verdict tiers, `11/11 [WITN]`, CEGIS fixes, assumptions, and unverified boundaries.
 3. **Director's Cut** — rendered only after `ledger.verdict` exists.
 
 The Formal Proofs summary contains no case blueprint, suspect secret, culprit ID, motive, puzzle solution, or hidden truth. The landing-page **6-engine verified** pill appears only when the imported machine report is passing.

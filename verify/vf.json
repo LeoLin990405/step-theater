@@ -9,13 +9,15 @@
     "step_theater_v1.qnt": [
       "invNoClientAutoUnlock",
       "invPuzzleRewardGate",
-      "invSecretIsolation"
+      "invSecretIsolation",
+      "invVerdictIrreversible"
     ],
     "step_theater_v2.qnt": [
       "witnessNoSolved",
       "witnessNoPartial",
       "witnessNoColdCase",
-      "witnessNoPuzzleSolved"
+      "witnessNoPuzzleSolved",
+      "witnessNoStaleBlocked"
     ]
   },
   "script_args": {

@@ -622,3 +622,136 @@ def test_live_sealed_token_roundtrip_and_tamper(
     rejected = BRIDGE.call_raw({"op": "unseal", "token": tampered, "secret": secret})
     assert rejected["ok"] is False
     assert rejected["error"] == "InvalidCaseTokenError"
+
+
+@settings(max_examples=120, deadline=None, derandomize=True)
+@given(
+    steps=st.lists(
+        st.fixed_dictionaries(
+            {
+                "turn": st.integers(min_value=0, max_value=15),
+                "puzzleSolved": st.booleans(),
+                "sealVerdict": st.booleans(),
+                "extraClues": st.integers(min_value=0, max_value=4),
+            }
+        ),
+        min_size=1,
+        max_size=16,
+    )
+)
+def test_live_storage_monotonic_cas(steps: list[dict[str, Any]]) -> None:
+    """Proves live saveSessionWithResult never regresses verdict, turn, puzzleSolved, or revision."""
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    response = BRIDGE.call({"op": "storage_cas", "blueprint": blueprint(), "steps": steps})
+    trace = response["trace"]
+    assert len(trace) == len(steps)
+    prev = trace[0]
+    assert prev["accepted"] is True
+    assert prev["revision"] == 1
+    for entry in trace[1:]:
+        # Verdict is terminal and irreversible
+        if prev["storedVerdict"]:
+            assert entry["storedVerdict"] is True
+        # Turn is monotonically non-decreasing
+        assert entry["storedTurn"] >= prev["storedTurn"]
+        # Solved mechanism never reverts to unsolved
+        if prev["storedPuzzle"]:
+            assert entry["storedPuzzle"] is True
+        # Revision strictly advances on accepted writes and never drops on rejected stale writes
+        if entry["accepted"]:
+            assert entry["revision"] == prev["revision"] + 1
+        else:
+            assert entry["reason"] == "stale"
+            assert entry["revision"] == prev["revision"]
+        prev = entry
+
+
+@settings(max_examples=100, deadline=None, derandomize=True)
+@given(
+    alibi_start_h=st.integers(min_value=22, max_value=23),
+    alibi_start_m=st.integers(min_value=0, max_value=59),
+    alibi_dur=st.integers(min_value=10, max_value=120),
+    clue_offset=st.integers(min_value=-30, max_value=150),
+)
+def test_live_timeline_cross_midnight_overlap(
+    alibi_start_h: int, alibi_start_m: int, alibi_dur: int, clue_offset: int
+) -> None:
+    """Proves live buildPublicCaseTimeline detects cross-midnight overlaps accurately without leaking secrets."""
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    case = blueprint()
+    alibi_start = alibi_start_h * 60 + alibi_start_m
+    alibi_end = alibi_start + alibi_dur
+    clue_abs = alibi_start + clue_offset
+    clue_mod = clue_abs % 1440
+
+    def fmt(minute: int) -> str:
+        m = minute % 1440
+        return f"{m // 60:02d}:{m % 60:02d}"
+
+    public_view = BRIDGE.call({"op": "project", "blueprint": case})["publicView"]
+    suspect = public_view["suspects"][0]
+    suspect["publicAlibi"] = f"Watched deck from {fmt(alibi_start)}–{fmt(alibi_end)}."
+    public_view["suspects"][1]["publicAlibi"] = "Asleep in berth."
+    public_view["suspects"][2]["publicAlibi"] = "On engine duty."
+    clue = public_view["clues"][0]
+    clue["title"] = f"Log entry {fmt(clue_mod)}"
+    clue["summary"] = f"Recorded signal at {fmt(clue_mod)}."
+    ledger = copy.deepcopy(CASE_DATA["ledger"])
+    ledger["unlockedClueIds"] = [clue["id"]]
+
+    events = BRIDGE.call({"op": "timeline", "caseView": public_view, "ledger": ledger})["events"]
+    clue_event = next(e for e in events if e.get("clueId") == clue["id"])
+    expected_overlap = (
+        (alibi_start <= clue_mod <= alibi_end)
+        or (alibi_start <= clue_mod + 1440 <= alibi_end)
+    )
+    assert (suspect["id"] in clue_event["overlapsSuspectIds"]) is expected_overlap
+    serialized = json.dumps(events)
+    assert case["hiddenTruth"]["realMotive"] not in serialized
+    assert case["puzzle"]["solution"] not in serialized
+
+
+@settings(max_examples=100, deadline=None, derandomize=True)
+@given(
+    ledger=valid_ledger(),
+    deltas=st.lists(st.integers(min_value=-1000, max_value=1000), min_size=1, max_size=6),
+)
+def test_live_readiness_and_composure_bounds(
+    ledger: dict[str, Any], deltas: list[int]
+) -> None:
+    """Proves live case readiness and composure history stay bounded and spoiler-free."""
+    global EXAMPLES
+    EXAMPLES += 1
+    assert BRIDGE is not None
+    case = blueprint()
+    public_view = BRIDGE.call(
+        {"op": "project", "blueprint": case, "unlockedClueIds": ledger["unlockedClueIds"]}
+    )["publicView"]
+    suspect_id = public_view["suspects"][0]["id"]
+    history = list(ledger["history"])
+    for idx, raw_delta in enumerate(deltas, start=1):
+        beat = copy.deepcopy(case["openingScene"])
+        beat["composureDeltas"] = [{"suspectId": suspect_id, "delta": raw_delta}]
+        history.append({"turn": idx, "playerAction": f"Question {idx}", "beat": beat})
+    ledger["history"] = history
+
+    response = BRIDGE.call(
+        {"op": "readiness_and_composure", "caseView": public_view, "ledger": ledger}
+    )
+    readiness = response["readiness"]
+    assert 0 <= readiness["scorePercent"] <= 100
+    assert readiness["tier"] in {"thin", "building", "ready"}
+    serialized = json.dumps(response)
+    assert case["hiddenTruth"]["realMotive"] not in serialized
+    assert case["puzzle"]["solution"] not in serialized
+
+    arc = response["histories"][suspect_id]
+    assert len(arc) == len(deltas) + 1
+    for prev_pt, next_pt in zip(arc, arc[1:]):
+        assert 0 <= next_pt["composure"] <= 100
+        assert -35 <= (next_pt["composure"] - prev_pt["composure"]) <= 15
+

@@ -23,7 +23,7 @@ describe("formal proof summary", () => {
     expect(report.verdict).toBe("pass");
     expect(report.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(Number.isNaN(Date.parse(report.timestamp))).toBe(false);
-    expect(report.checks.length).toBeGreaterThanOrEqual(17);
+    expect(report.checks.length).toBeGreaterThanOrEqual(19);
     expect(report.checks.every((check) => check.passed)).toBe(true);
     expect(report.checks.filter((check) => !check.passed)).toHaveLength(0);
     expect(
@@ -31,6 +31,15 @@ describe("formal proof summary", () => {
         (check) =>
           check.tool === "z3" &&
           check.target === "verify_verdict_z3_v1_witness.py" &&
+          check.expected_fail &&
+          check.passed,
+      ),
+    ).toBe(true);
+    expect(
+      report.checks.some(
+        (check) =>
+          check.tool === "quint:invVerdictIrreversible" &&
+          check.target === "step_theater_v1.qnt" &&
           check.expected_fail &&
           check.passed,
       ),
@@ -62,9 +71,9 @@ describe("formal proof summary", () => {
     expect(FORMAL_PROOF_SUMMARY.engines.find((engine) => engine.id === "lean4")?.qualifier).toBe(
       "0 sorry",
     );
-    expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBeGreaterThan(2000);
+    expect(FORMAL_PROOF_SUMMARY.tlcDistinctStates).toBeGreaterThan(10000);
     const expectedWitnesses = report.checks.filter((check) => check.expected_fail).length;
-    expect(expectedWitnesses).toBeGreaterThanOrEqual(9);
+    expect(expectedWitnesses).toBeGreaterThanOrEqual(11);
     expect(FORMAL_PROOF_SUMMARY.witnesses).toMatchObject({
       passed: expectedWitnesses,
       total: expectedWitnesses,

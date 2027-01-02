@@ -34,7 +34,7 @@ Step Theater is an instant-play interactive mystery stage. Pick one of three fla
 
 - **Six-engine formal verification** — Z3, SymPy, Lean 4 (`0 sorry`), exhaustive TLA+ TLC, Quint, and live-code Hypothesis provide evidence for the deterministic safety core.
 - **CEGIS-hardened verdicts** — culprit-only contradiction coverage, zero-score cold cases with no evidence, and deduplicated supporting clues.
-- **Formal Proofs Inspector tab** — judges can inspect all six verdict tiers, `9/9 [WITN]` witnesses, CEGIS counterexamples, assumptions, and unverified boundaries without exposing pre-verdict truth.
+- **Formal Proofs Inspector tab** — judges can inspect all six verdict tiers, `11/11 [WITN]` witnesses, CEGIS counterexamples, assumptions, and unverified boundaries without exposing pre-verdict truth.
 - **Ensemble parlor interjections** — another suspect can cut in after contradictions or sharp composure drops, with schema and Continuity Guard validation.
 - **Suspect dossiers & act tracker** — open a rich public dossier from any suspect card and follow an understated Act I / Act II / Climax progression.
 
@@ -220,7 +220,7 @@ The offline suite covers secret projection, Inspector leakage, token compression
 
 ## Formal verification
 
-The deterministic safety core is checked by six engines: **Z3 SMT** (`PROVED_UNSAT`), **SymPy** (`SYMBOLIC_PROVED`), **Lean 4** (`PROVED_LEAN · 0 sorry`), **TLA+ TLC** (`MODEL_CHECKED_EXHAUSTIVE`, 9,648 distinct states), **Quint** (`FUZZED_ZERO_VIOLATIONS`), and **live Hypothesis** (`FUZZED_ZERO_VIOLATIONS`). The report also records **9/9 [WITN]** expected-failure witnesses (including automated Z3 `v1` CEGIS counterexamples) and binds `verify/verification_report.json` to all 16 tracked spec and TypeScript safety-core files via `verify/vf-attestation.json`.
+The deterministic safety core is checked by six engines: **Z3 SMT** (`PROVED_UNSAT`), **SymPy** (`SYMBOLIC_PROVED`), **Lean 4** (`PROVED_LEAN · 0 sorry`), **TLA+ TLC** (`MODEL_CHECKED_EXHAUSTIVE`, 19,295 distinct states), **Quint** (`FUZZED_ZERO_VIOLATIONS`), and **live Hypothesis** (`FUZZED_ZERO_VIOLATIONS`, 9 live-code suites). The report also records **11/11 [WITN]** expected-failure witnesses (including automated Z3 `v1` CEGIS counterexamples and the `invVerdictIrreversible` concurrent-tab witness) and binds `verify/verification_report.json` to all 18 tracked spec and TypeScript safety-core files via `verify/vf-attestation.json`.
 
 ```bash
 python3 ~/.agents/skills/verification-first/scripts/vf.py run .
