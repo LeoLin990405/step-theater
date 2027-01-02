@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { buildClueCrossReferences } from "../lib/evidence-xref";
 import type { PublicCaseView, SessionLedger } from "../lib/schema";
+import type { HypothesisLink } from "../lib/storage";
 
 type SessionStatement = SessionLedger["statements"][number];
 
 interface EvidenceLedgerProps {
   caseView: PublicCaseView;
   ledger: SessionLedger;
+  hypothesisLinks?: readonly HypothesisLink[];
   selectedClueId?: string;
   onSelectClue: (clueId: string) => void;
+  onQuickConfront?: (suspectId: string, clueId: string) => void;
   onChallengeStatement?: (statement: SessionStatement) => void;
   highlightClues?: boolean;
   unreadCount?: number;
@@ -36,8 +40,10 @@ export function ChallengeStatementButton({
 export function EvidenceLedger({
   caseView,
   ledger,
+  hypothesisLinks = [],
   selectedClueId,
   onSelectClue,
+  onQuickConfront,
   onChallengeStatement,
   highlightClues = false,
   unreadCount = 0,
@@ -51,6 +57,9 @@ export function EvidenceLedger({
     entry.beat.contradictionVerified ? [entry.beat.contradictionVerified] : [],
   );
   const uniqueVerified = [...new Map(verified.map((item) => [item.contradictionId, item])).values()];
+  const crossRefs = buildClueCrossReferences(caseView, ledger, hypothesisLinks);
+  const suspectName = (suspectId: string) =>
+    caseView.suspects.find((candidate) => candidate.id === suspectId)?.name ?? suspectId;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-stage-ink">
@@ -99,29 +108,89 @@ export function EvidenceLedger({
         <div hidden={tab !== "clues"} className="space-y-4">
           {caseView.clues.map((clue, index) => {
             const selected = selectedClueId === clue.id;
+            const xref = crossRefs[clue.id];
+            const unverifiedOverlaps = (xref?.alibiOverlapSuspectIds ?? []).filter(
+              (suspectId) => !xref?.verifiedSuspectIds.includes(suspectId),
+            );
             return (
-              <button
+              <article
                 key={clue.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => onSelectClue(clue.id)}
-                className={`clue-slip group block w-full border p-4 text-left transition-[box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-spot ${
+                data-clue-card={clue.id}
+                className={`clue-slip group border transition-[box-shadow,transform] ${
                   selected
                     ? "border-amber-spot shadow-[0_0_0_2px_var(--amber-spot),0_14px_28px_rgba(0,0,0,.28)]"
                     : "border-dossier-ink/25 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(0,0,0,.24)]"
                 }`}
                 style={{ transform: selected ? undefined : `rotate(${index % 2 === 0 ? -0.35 : 0.3}deg)` }}
               >
-                <span className="flex items-start justify-between gap-3">
-                  <span className="font-serif text-xl leading-tight text-dossier-ink">{clue.title}</span>
-                  <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-dossier-ink/40" aria-hidden="true" />
-                </span>
-                <span className="mt-3 block text-sm leading-relaxed text-dossier-ink/85">{clue.summary}</span>
-                <span className="mt-4 block font-mono text-[11px] text-dossier-ink/60">{clue.location}</span>
-                <span className="mt-3 block text-xs font-semibold text-dossier-ink">
-                  {selected ? "Ready to present" : "Select to present"}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onSelectClue(clue.id)}
+                  className="block w-full p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-spot"
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="font-serif text-xl leading-tight text-dossier-ink">{clue.title}</span>
+                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-dossier-ink/40" aria-hidden="true" />
+                  </span>
+                  <span className="mt-3 block text-sm leading-relaxed text-dossier-ink/85">{clue.summary}</span>
+                  <span className="mt-4 block font-mono text-[11px] text-dossier-ink/60">{clue.location}</span>
+                  <span className="mt-3 block text-xs font-semibold text-dossier-ink">
+                    {selected ? "Ready to present" : "Select to present"}
+                  </span>
+                </button>
+                {xref &&
+                  (xref.verifiedSuspectIds.length > 0 ||
+                    unverifiedOverlaps.length > 0 ||
+                    xref.pinnedSuspectIds.length > 0) && (
+                    <div
+                      data-clue-xref={clue.id}
+                      className="flex flex-wrap items-center gap-1.5 border-t border-dossier-ink/15 px-4 py-2.5"
+                    >
+                      {xref.verifiedSuspectIds.map((suspectId) => (
+                        <span
+                          key={`verified:${suspectId}`}
+                          className="border border-crimson-seal bg-crimson-seal/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-crimson-seal"
+                        >
+                          Proven · {suspectName(suspectId)}
+                        </span>
+                      ))}
+                      {unverifiedOverlaps.map((suspectId) =>
+                        onQuickConfront ? (
+                          <button
+                            key={`overlap:${suspectId}`}
+                            type="button"
+                            onClick={() => onQuickConfront(suspectId, clue.id)}
+                            className="border border-dossier-ink/40 bg-dossier-ink px-2 py-0.5 font-mono text-[10px] text-dossier-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
+                          >
+                            Alibi overlap · Confront {suspectName(suspectId)}
+                          </button>
+                        ) : (
+                          <span
+                            key={`overlap:${suspectId}`}
+                            className="border border-dossier-ink/30 px-2 py-0.5 font-mono text-[10px] text-dossier-ink/80"
+                          >
+                            Alibi overlap · {suspectName(suspectId)}
+                          </span>
+                        ),
+                      )}
+                      {xref.pinnedSuspectIds
+                        .filter(
+                          (suspectId) =>
+                            !xref.verifiedSuspectIds.includes(suspectId) &&
+                            !unverifiedOverlaps.includes(suspectId),
+                        )
+                        .map((suspectId) => (
+                          <span
+                            key={`pinned:${suspectId}`}
+                            className="border border-dossier-ink/25 px-2 py-0.5 font-mono text-[10px] text-dossier-ink/70"
+                          >
+                            Pinned · {suspectName(suspectId)}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+              </article>
             );
           })}
           {caseView.clues.length === 0 && (

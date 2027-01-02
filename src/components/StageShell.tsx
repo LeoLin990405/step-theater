@@ -19,6 +19,7 @@ import {
   type TurnTelemetry,
 } from "../lib/director-telemetry";
 import { getActProgression, type DramaticAct } from "../lib/act-progression";
+import { getLatestComposureDeltas } from "../lib/composure-history";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
   createReplaySession,
@@ -204,6 +205,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     shortcutsOpen;
 
   const currentBeat = ledger.history.at(-1)?.beat ?? caseView.openingScene;
+  const latestComposureDeltas = getLatestComposureDeltas(caseView, ledger);
   const selectedClue = caseView.clues.find((clue) => clue.id === selectedClueId);
   const unreadCount = caseView.clues.filter((clue) => !seenClueIds.includes(clue.id)).length;
   const stagehandHint = getStagehandHint(caseView, ledger);
@@ -664,6 +666,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setAction(`Confront ${suspect.name} with ${clue.title}.`);
     setCluePickCue(false);
     setBoardOpen(false);
+    setMobileLedgerOpen(false);
     window.setTimeout(() => actionInputRef.current?.focus(), 0);
   }
 
@@ -1030,6 +1033,7 @@ export function StageShell({ session }: { session: StoredSession }) {
               beat={currentBeat}
               suspects={caseView.suspects}
               composure={ledger.suspectComposure}
+              latestComposureDeltas={latestComposureDeltas}
               theme={caseView.theme}
               contradictionFlash={flash}
               onDismissContradiction={dismissContradiction}
@@ -1196,8 +1200,10 @@ export function StageShell({ session }: { session: StoredSession }) {
           <EvidenceLedger
             caseView={caseView}
             ledger={ledger}
+            hypothesisLinks={hypothesisLinks}
             selectedClueId={selectedClueId}
             onSelectClue={handleSelectClue}
+            onQuickConfront={handleConfront}
             onChallengeStatement={handleChallengeStatement}
             highlightClues={cluePickCue}
           />
@@ -1229,11 +1235,13 @@ export function StageShell({ session }: { session: StoredSession }) {
               <EvidenceLedger
                 caseView={caseView}
                 ledger={ledger}
+                hypothesisLinks={hypothesisLinks}
                 selectedClueId={selectedClueId}
                 onSelectClue={(clueId) => {
                   handleSelectClue(clueId);
                   setMobileLedgerOpen(false);
                 }}
+                onQuickConfront={handleConfront}
                 onChallengeStatement={handleChallengeStatement}
                 highlightClues={cluePickCue}
               />

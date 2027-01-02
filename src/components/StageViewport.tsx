@@ -9,6 +9,7 @@ interface StageViewportProps {
   beat: StageBeat;
   suspects: PublicCaseView["suspects"];
   composure: Record<string, number>;
+  latestComposureDeltas?: Record<string, number>;
   contradictionFlash?: StageBeat["contradictionVerified"] | null;
   onDismissContradiction?: () => void;
   targetSuspectId?: string;
@@ -29,6 +30,7 @@ export function StageViewport({
   beat,
   suspects,
   composure,
+  latestComposureDeltas = {},
   contradictionFlash,
   onDismissContradiction,
   targetSuspectId,
@@ -161,6 +163,7 @@ export function StageViewport({
       <div className="grid grid-cols-3 divide-x divide-stage-line border-t border-stage-line bg-stage-ink">
         {suspects.map((suspect) => {
           const value = composure[suspect.id] ?? suspect.initialComposure;
+          const delta = latestComposureDeltas[suspect.id] ?? 0;
           const targeted = targetSuspectId === suspect.id;
           return (
             <div key={suspect.id} data-suspect-card={suspect.id} className="min-w-0 p-2 sm:p-3">
@@ -182,7 +185,17 @@ export function StageViewport({
                 />
                 <span className="mt-2 flex items-center justify-between gap-1 text-[11px] text-muted-chalk sm:text-xs">
                   <span className="truncate text-stage-chalk">{suspect.name}</span>
-                  <span className="font-mono">{value}%</span>
+                  <span className="flex shrink-0 items-center gap-1 font-mono">
+                    {delta !== 0 && (
+                      <span
+                        data-composure-delta={delta}
+                        className={`text-[10px] ${delta < 0 ? "text-crimson-seal" : "text-amber-spot"}`}
+                      >
+                        {delta > 0 ? `+${delta}` : delta}
+                      </span>
+                    )}
+                    <span>{value}%</span>
+                  </span>
                 </span>
                 <span className="mt-2 block h-1 bg-stage-line">
                   <span

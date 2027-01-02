@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
+import { computeSuspectComposureHistory } from "../lib/composure-history";
 import { getVerifiedContradictionLinks } from "./DeductionBoard";
 import { SuspectPortrait } from "./SuspectPortrait";
 import type { PublicCaseView, SessionLedger } from "../lib/schema";
 import type { HypothesisLink } from "../lib/storage";
+import { useModalFocus } from "../lib/use-modal-focus";
 
 interface SuspectDossierModalProps {
   open: boolean;
@@ -28,54 +30,26 @@ export function SuspectDossierModal({
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
-  const onCloseRef = useRef(onClose);
   const suspect = caseView.suspects.find((candidate) => candidate.id === suspectId);
 
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open || !suspectId) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-
-      const focusable = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      );
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      if (!first || !last) return;
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    window.addEventListener("keydown", handleKey);
-    return () => {
-      window.removeEventListener("keydown", handleKey);
-      opener?.focus();
-    };
-  }, [open, suspectId]);
+  useModalFocus(open && Boolean(suspect), dialogRef, onClose, { initialFocusRef: closeRef });
 
   if (!open || !suspect) return null;
 
   const composure = ledger.suspectComposure[suspect.id] ?? suspect.initialComposure;
+  const composureHistory = computeSuspectComposureHistory(suspect, ledger);
+  const sparkWidth = 200;
+  const sparkHeight = 48;
+  const sparkPad = 6;
+  const sparkCoords = composureHistory.map((point, index) => {
+    const x =
+      composureHistory.length <= 1
+        ? sparkWidth / 2
+        : sparkPad + (index / (composureHistory.length - 1)) * (sparkWidth - sparkPad * 2);
+    const y = sparkPad + ((100 - point.composure) / 100) * (sparkHeight - sparkPad * 2);
+    return { ...point, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  });
+  const sparkPolyline = sparkCoords.map((point) => `${point.x},${point.y}`).join(" ");
   const statements = ledger.statements
     .filter((statement) => statement.suspectId === suspect.id)
     .sort((left, right) => left.turn - right.turn);
@@ -136,6 +110,50 @@ export function SuspectDossierModal({
                   className="h-full bg-amber-spot transition-[width] duration-500"
                   style={{ width: `${composure}%` }}
                 />
+              </div>
+              <div
+                data-composure-sparkline={suspect.id}
+                className="mt-3 border border-stage-line bg-stage-ink/70 p-2.5"
+              >
+                <div className="flex items-center justify-between font-mono text-[10px] text-muted-chalk">
+                  <span>Pressure arc</span>
+                  <span>
+                    {suspect.initialComposure}% → {composure}%
+                  </span>
+                </div>
+                <svg
+                  viewBox={`0 0 ${sparkWidth} ${sparkHeight}`}
+                  className="mt-1.5 h-12 w-full"
+                  role="img"
+                  aria-label={`${suspect.name} composure arc from ${suspect.initialComposure}% to ${composure}% across ${composureHistory.length - 1} turns`}
+                >
+                  <line
+                    x1={sparkPad}
+                    y1={sparkHeight / 2}
+                    x2={sparkWidth - sparkPad}
+                    y2={sparkHeight / 2}
+                    stroke="#2B3240"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                  {sparkCoords.length > 1 && (
+                    <polyline
+                      fill="none"
+                      stroke="#E5A93B"
+                      strokeWidth="1.75"
+                      points={sparkPolyline}
+                    />
+                  )}
+                  {sparkCoords.map((point) => (
+                    <circle
+                      key={`turn-${point.turn}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r={point.cracked ? 3.5 : 2.5}
+                      fill={point.cracked ? "#C94038" : "#E5A93B"}
+                    />
+                  ))}
+                </svg>
               </div>
             </div>
             <button
