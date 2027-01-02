@@ -220,12 +220,17 @@ The offline suite covers secret projection, Inspector leakage, token compression
 
 ## Formal verification
 
-The deterministic safety core is checked by six engines: **Z3 SMT** (`PROVED_UNSAT`), **SymPy** (`SYMBOLIC_PROVED`), **Lean 4** (`PROVED_LEAN · 0 sorry`), **TLA+ TLC** (`MODEL_CHECKED_EXHAUSTIVE`, 19,295 distinct states), **Quint** (`FUZZED_ZERO_VIOLATIONS`), and **live Hypothesis** (`FUZZED_ZERO_VIOLATIONS`, 9 live-code suites). The report also records **11/11 [WITN]** expected-failure witnesses (including automated Z3 `v1` CEGIS counterexamples and the `invVerdictIrreversible` concurrent-tab witness) and binds `verify/verification_report.json` to all 18 tracked spec and TypeScript safety-core files via `verify/vf-attestation.json`.
+The deterministic safety core is checked by six engines: **Z3 SMT** (`PROVED_UNSAT`), **SymPy** (`SYMBOLIC_PROVED`), **Lean 4** (`PROVED_LEAN · 0 sorry`), **TLA+ TLC** (`MODEL_CHECKED_EXHAUSTIVE`, 424,438 distinct states, `PropMonotonicStorage` + `InvAccuseExact`), **Quint** (`FUZZED_ZERO_VIOLATIONS`), and **live Hypothesis** (`FUZZED_ZERO_VIOLATIONS`, 9 live-code suites). The report also records **11/11 [WITN]** expected-failure witnesses (including automated Z3 `v1` CEGIS counterexamples and the `invVerdictIrreversible` concurrent-tab witness) and binds `verify/verification_report.json` to all 21 tracked spec, bridge, and TypeScript safety-core files via `verify/vf-attestation.json`.
 
 ```bash
-python3 ~/.agents/skills/verification-first/scripts/vf.py run .
-pnpm typecheck && pnpm test && pnpm build && \
-  pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
+# Verify checked-in evidence (read-only, matches CI)
+pnpm tsx scripts/check-verify-freshness.ts && pnpm typecheck && pnpm test && pnpm build && \
+  pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge && pnpm stress:step5 -- --mock
+
+# Regenerate proofs from scratch and re-bind attestation
+python3 ~/.agents/skills/verification-first/scripts/vf.py run . && \
+  pnpm tsx scripts/check-verify-freshness.ts --write && \
+  pnpm tsx scripts/check-verify-freshness.ts && pnpm typecheck && pnpm test && pnpm build
 ```
 
 See [`docs/FORMAL_VERIFICATION.md`](docs/FORMAL_VERIFICATION.md) for the proof scope, reproduction commands, assumptions, and unverified boundaries. In the app, press `I` and choose **Formal Proofs**.

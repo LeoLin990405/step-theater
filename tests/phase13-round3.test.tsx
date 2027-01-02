@@ -72,9 +72,12 @@ describe("Phase 13 (Round 3) — adversarial API body caps, SVG XML escaping & e
     expect(svg).toContain("&quot;");
   });
 
-  it("locks storage.ts and case-timeline.ts into the 18-file formal freshness manifest", () => {
-    expect(TRACKED_VERIFY_FILES).toHaveLength(18);
+  it("locks storage.ts, case-timeline.ts, vf-bridge.ts, case-readiness.ts, and composure-history.ts into the 21-file formal freshness manifest", () => {
+    expect(TRACKED_VERIFY_FILES).toHaveLength(21);
     expect(TRACKED_VERIFY_FILES).toContain("src/lib/storage.ts");
     expect(TRACKED_VERIFY_FILES).toContain("src/lib/case-timeline.ts");
+    expect(TRACKED_VERIFY_FILES).toContain("scripts/vf-bridge.ts");
+    expect(TRACKED_VERIFY_FILES).toContain("src/lib/case-readiness.ts");
+    expect(TRACKED_VERIFY_FILES).toContain("src/lib/composure-history.ts");
   });
 });

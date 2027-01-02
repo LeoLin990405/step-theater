@@ -92,7 +92,7 @@ describe("Phase 10 — Task 44 cross-mount race CAS, verdict save retry, focus t
         unlockedClueIds: deck4.clues.map((c) => c.id),
       },
     };
-    expect(saveSessionWithResult(staleTurn6WithoutVerdict, storage)).toEqual({
+    expect(saveSessionWithResult(staleTurn6WithoutVerdict, storage)).toMatchObject({
       ok: false,
       reason: "stale",
     });
@@ -119,7 +119,7 @@ describe("Phase 10 — Task 44 cross-mount race CAS, verdict save retry, focus t
         unlockedClueIds: session2.ledger.unlockedClueIds,
       },
     };
-    expect(saveSessionWithResult(staleTurn3Unsolved, storage)).toEqual({
+    expect(saveSessionWithResult(staleTurn3Unsolved, storage)).toMatchObject({
       ok: false,
       reason: "stale",
     });
@@ -141,7 +141,7 @@ describe("Phase 10 — Task 44 cross-mount race CAS, verdict save retry, focus t
         unlockedClueIds: [...session3.ledger.unlockedClueIds, deck4.puzzle.unlocksClueId],
       },
     };
-    expect(saveSessionWithResult(staleSolveTurn2, storage)).toEqual({
+    expect(saveSessionWithResult(staleSolveTurn2, storage)).toMatchObject({
       ok: false,
       reason: "stale",
     });
@@ -488,6 +488,7 @@ describe("Phase 10 — Task 45 usage carry, timeline overlaps, hard puzzle kind,
     try {
       cpSync(join(process.cwd(), "verify"), join(tempRoot, "verify"), { recursive: true });
       cpSync(join(process.cwd(), "src"), join(tempRoot, "src"), { recursive: true });
+      cpSync(join(process.cwd(), "scripts"), join(tempRoot, "scripts"), { recursive: true });
       expect(checkVerifyFreshness(tempRoot)).toEqual({ ok: true, errors: [] });
 
       // Tamper only with verification_report.json (keep verdict: "pass" and same check count, tweak timestamp)

@@ -626,46 +626,73 @@ def test_live_sealed_token_roundtrip_and_tamper(
 
 @settings(max_examples=120, deadline=None, derandomize=True)
 @given(
+    case_idx=st.integers(min_value=0, max_value=2),
     steps=st.lists(
         st.fixed_dictionaries(
             {
-                "turn": st.integers(min_value=0, max_value=15),
-                "puzzleSolved": st.booleans(),
-                "sealVerdict": st.booleans(),
-                "extraClues": st.integers(min_value=0, max_value=4),
+                "writer": st.sampled_from([0, 1]),
+                "op": st.sampled_from(
+                    ["read", "commit_turn", "commit_puzzle", "commit_solved", "commit_partial", "delete"]
+                ),
             }
         ),
         min_size=1,
-        max_size=16,
-    )
+        max_size=18,
+    ),
 )
-def test_live_storage_monotonic_cas(steps: list[dict[str, Any]]) -> None:
-    """Proves live saveSessionWithResult never regresses verdict, turn, puzzleSolved, or revision."""
+def test_live_storage_monotonic_cas(case_idx: int, steps: list[dict[str, Any]]) -> None:
+    """Proves two-writer expectedRevision CAS never replaces a verdict, resurrects a deleted session, or rolls back turn/puzzle/revision."""
     global EXAMPLES
     EXAMPLES += 1
     assert BRIDGE is not None
-    response = BRIDGE.call({"op": "storage_cas", "blueprint": blueprint(), "steps": steps})
+    case = ALL_CASES[case_idx]["blueprint"]
+    response = BRIDGE.call({"op": "storage_cas", "blueprint": case, "steps": steps})
     trace = response["trace"]
     assert len(trace) == len(steps)
-    prev = trace[0]
-    assert prev["accepted"] is True
-    assert prev["revision"] == 1
-    for entry in trace[1:]:
-        # Verdict is terminal and irreversible
-        if prev["storedVerdict"]:
-            assert entry["storedVerdict"] is True
-        # Turn is monotonically non-decreasing
-        assert entry["storedTurn"] >= prev["storedTurn"]
-        # Solved mechanism never reverts to unsolved
-        if prev["storedPuzzle"]:
+
+    was_deleted = False
+    sealed_outcome: str | None = None
+    max_turn = 0
+    puzzle_solved = False
+    max_rev = 1
+
+    for entry in trace:
+        if entry["op"] == "delete":
+            assert entry["deleted"] is True
+            was_deleted = True
+            continue
+
+        if was_deleted:
+            # Once deleted, mode="update" must NEVER resurrect the session!
+            assert entry["deleted"] is True
+            if entry["op"] != "read":
+                assert entry["accepted"] is False
+                assert entry["reason"] == "deleted"
+            continue
+
+        assert entry["deleted"] is False
+        # Verdict is terminal and its outcome is immutable forever
+        if sealed_outcome is not None:
+            assert entry["storedVerdictOutcome"] == sealed_outcome
+        elif entry["storedVerdictOutcome"] is not None:
+            sealed_outcome = entry["storedVerdictOutcome"]
+
+        assert entry["storedTurn"] >= max_turn
+        max_turn = entry["storedTurn"]
+
+        if puzzle_solved:
             assert entry["storedPuzzle"] is True
-        # Revision strictly advances on accepted writes and never drops on rejected stale writes
-        if entry["accepted"]:
-            assert entry["revision"] == prev["revision"] + 1
-        else:
-            assert entry["reason"] == "stale"
-            assert entry["revision"] == prev["revision"]
-        prev = entry
+        elif entry["storedPuzzle"]:
+            puzzle_solved = True
+
+        assert entry["revision"] >= max_rev
+        if entry["op"] != "read":
+            if entry["accepted"]:
+                assert entry["revision"] == max_rev + 1
+                max_rev = entry["revision"]
+            else:
+                assert entry["reason"] in {"conflict", "stale"}
+                assert entry["revision"] == max_rev
 
 
 @settings(max_examples=100, deadline=None, derandomize=True)

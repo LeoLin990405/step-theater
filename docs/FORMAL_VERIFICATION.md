@@ -11,9 +11,9 @@ The authoritative machine output is [`verify/verification_report.json`](../verif
 | **Z3 SMT** | `PROVED_UNSAT` | Score bounds `0..100`, exact `100` attainability, zero score for a wrong culprit with no evidence, strict `solved > partial > cold_case` score ordering, and composure clamping. |
 | **SymPy** | `SYMBOLIC_PROVED` | Closed-form verdict monotonicity/bounds and every feasible composure-clamp branch, including the Lipschitz step bound. |
 | **Lean 4** | `PROVED_LEAN · 0 sorry` | Eight kernel-checked theorems: clamp bounds, composure step bounds, composure Lipschitz bound, verdict score bounds, `100` attainability, zero-evidence wrong score, strict tier order, and the v2 token minimum-length bound. |
-| **TLA+ TLC** | `MODEL_CHECKED_EXHAUSTIVE` | Exhaustive BFS over the configured finite state graph: **19,295 distinct states** (327,388 generated), input-parameterized `Accuse`, concurrent stale-write CAS rejection (`ConcurrentStaleWriteCAS`), turn-neutral `SolvePuzzle`, deadlock checking enabled, no invariant violations. |
-| **Quint** | `FUZZED_ZERO_VIOLATIONS` | Hardened adversarial state machine over **500 samples × 25 steps**, with input-parameterized `accuse`, `concurrentStaleWriteCAS`, puzzle, clue, contradiction, composure, verdict, replay, and non-tautological secret-isolation invariants. |
-| **Live Hypothesis** | `FUZZED_ZERO_VIOLATIONS` | 9 live-code property suites invoke the production TypeScript modules through `scripts/vf-bridge.ts` (Continuity Guard, Secret-Leak Guard v1/v2, public projection, accusation grading, v2 sealed tokens, monotonic storage CAS, cross-midnight timeline overlaps, and readiness/composure bounds). |
+| **TLA+ TLC** | `MODEL_CHECKED_EXHAUSTIVE` | Exhaustive BFS over the configured finite state graph: **424,438 distinct states** (3,486,047 generated), two-writer `expectedRevision` CAS (`StartConcurrentWriter` / `CommitConcurrentWriterCAS`), action property `PropMonotonicStorage`, biconditional `InvAccuseExact`, turn-neutral `SolvePuzzle`, deadlock checking enabled, no invariant or temporal violations. |
+| **Quint** | `FUZZED_ZERO_VIOLATIONS` | Hardened two-writer state machine over **500 samples × 25 steps**, checking biconditional `invAccuseExact`, step-level `invStepMonotonicity`, puzzle, clue, contradiction, composure, verdict, replay, and non-tautological secret-isolation invariants. |
+| **Live Hypothesis** | `FUZZED_ZERO_VIOLATIONS` | 9 live-code property suites invoke the production TypeScript modules across all three flagship cases through `scripts/vf-bridge.ts` (Continuity Guard, Secret-Leak Guard v1/v2, public projection, accusation grading, v2 sealed tokens, two-writer `expectedRevision` + non-resurrection storage CAS, cross-midnight timeline overlaps, and readiness/composure bounds). |
 
 The suite also reports **`11/11 [WITN]`** expected-failure checks (automated Z3 `v1` CEGIS witness `verify_verdict_z3_v1_witness.py`, five `v1` Quint fault witnesses including `invVerdictIrreversible` for pre-CAS concurrent tab verdict erasure, and five `v2` reachability witnesses for `solved`, `partial`, `cold_case`, `puzzleSolved`, and `staleWritesBlocked`). These are not passes in the ordinary sense: each witness must fail with a concrete counterexample or reachability trace, proving that the model can detect the original bug or reach the hardened state.
 
@@ -55,26 +55,40 @@ wrong culprit:   0 when covered = 0, otherwise round(35 * covered / relevant)
 
 The state models cover concrete variables rather than derived “synced” booleans: `turn`, `unlockedClues`, `puzzleSolved`, `verifiedContradictions`, `composure`, `presentedClueId`, `outcome`, `verdictSealed`, and `clientVisibleSecrets`.
 
-The TLA+ model explicitly distinguishes pre-verdict from post-verdict secret visibility and derives verdict outcomes from concrete inputs:
+The TLA+ model explicitly distinguishes pre-verdict from post-verdict secret visibility, derives verdict outcomes from concrete inputs, and models two concurrent writers competing on `expectedRevision`:
 
 - `Init`, `ReplayCase`, and every pre-verdict action keep `clientVisibleSecrets = {}`.
-- `Accuse` quantifies over `(accusedCulprit, submittedClues)`, filters `submittedClues` to `unlockedClues`, derives `outcome' \in {"solved", "partial", "cold_case"}`, and sets `clientVisibleSecrets' = {"hiddenTruth"}`.
+- `Accuse` quantifies over `(accusedCulprit, submittedClues)`, filters `submittedClues` to `unlockedClues`, records `(accuseSubmittedCulprit, accuseValidCovered)`, derives `outcome' \in {"solved", "partial", "cold_case"}`, and sets `clientVisibleSecrets' = {"hiddenTruth"}`.
+- `InvAccuseExact` asserts the exact necessary-and-sufficient biconditionals for `solved`, `partial`, and `cold_case`.
+- `PropMonotonicStorage` is a TLC action property asserting that within the same session (`sessionEpoch' = sessionEpoch`), a sealed verdict is irreversible and its outcome is immutable, `turn` never rolls back, `puzzleSolved` never unsolves, and `revision` never decreases.
 - `InvSecretIsolation == (~verdictSealed) => (clientVisibleSecrets = {})`.
-- `InvSolvedRequiresEvidence == (outcome = "solved") => (\E k \in ContradictionIds : ContradictionClue(k) \in unlockedClues)`.
 
 This matches the real `/api/director/accuse` reveal and prevents a tautological constant-variable check.
 
 ## Reproduce the suite
 
-From the repository root:
+From the repository root, use the workflow that matches your goal:
+
+### A. Verify checked-in evidence (read-only, matches CI)
 
 ```bash
-# Regenerate the machine report and require every ordinary check and witness to pass
-python3 ~/.agents/skills/verification-first/scripts/vf.py run .
+pnpm tsx scripts/check-verify-freshness.ts && \
+  pnpm typecheck && pnpm test && pnpm build && \
+  pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge && \
+  pnpm stress:step5 -- --mock
+```
 
-# Full product gate
-pnpm typecheck && pnpm test && pnpm build && \
-  pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge
+### B. Regenerate formal proofs from scratch and re-bind attestation
+
+Because `vf.py run .` writes a fresh `verify/verification_report.json` with a new timestamp, re-run `check-verify-freshness.ts --write` right after a passing 6-engine run so `verify/vf-attestation.json` binds the newly generated report before running the product test gate:
+
+```bash
+python3 ~/.agents/skills/verification-first/scripts/vf.py run . && \
+  pnpm tsx scripts/check-verify-freshness.ts --write && \
+  pnpm tsx scripts/check-verify-freshness.ts && \
+  pnpm typecheck && pnpm test && pnpm build && \
+  pnpm tsx scripts/bench-step5.ts --mock --case all --include-forge && \
+  pnpm stress:step5 -- --mock
 ```
 
 Useful focused commands:

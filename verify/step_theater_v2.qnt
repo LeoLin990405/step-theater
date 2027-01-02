@@ -1,9 +1,10 @@
-// Hardened Step Theater Continuity Guard under adversarial LLM and client input.
-// All invariants are derived from concrete ledger state, never constant tautologies.
-// Aligned with production semantics: solvePuzzle does NOT consume a turn, and
-// accuse models solved / partial / cold_case honestly with post-verdict reveal.
+// Hardened Step Theater Continuity Guard + Two-Writer Expected-Revision Storage CAS.
+// All invariants are derived from concrete ledger & writer state, never constant tautologies.
+// Includes biconditional accusation soundness (invAccuseExact) and step-level monotonic
+// storage preservation (invStepMonotonicity) across concurrent writers.
 module step_theater_v2 {
   pure val MaxTurns = 4
+  pure val MaxRevisions = 8
   pure val PuzzleRewardClue = 3
 
   pure def clueForContradiction(contradictionId: int): int =
@@ -21,7 +22,19 @@ module step_theater_v2 {
   var outcome: str
   var verdictSealed: bool
   var clientVisibleSecrets: Set[str]
+  var revision: int
+  var accuseSubmittedCulprit: bool
+  var accuseValidCovered: bool
+  var writerKind: str
+  var writerBaseRev: int
   var staleWritesBlocked: int
+  // Step-transition history for monotonic preservation invariant (closes R3-06 in Quint):
+  var prevTurn: int
+  var prevPuzzleSolved: bool
+  var prevVerdictSealed: bool
+  var prevOutcome: str
+  var prevRevision: int
+  var lastWasReplay: bool
 
   action init = all {
     turn' = 0,
@@ -33,7 +46,18 @@ module step_theater_v2 {
     outcome' = "open",
     verdictSealed' = false,
     clientVisibleSecrets' = Set(),
+    revision' = 1,
+    accuseSubmittedCulprit' = false,
+    accuseValidCovered' = false,
+    writerKind' = "none",
+    writerBaseRev' = 0,
     staleWritesBlocked' = 0,
+    prevTurn' = 0,
+    prevPuzzleSolved' = false,
+    prevVerdictSealed' = false,
+    prevOutcome' = "open",
+    prevRevision' = 1,
+    lastWasReplay' = true,
   }
 
   action adversarialLlmUnlock = {
@@ -41,8 +65,10 @@ module step_theater_v2 {
     val accepted = clue != PuzzleRewardClue or puzzleSolved
     all {
       turn < MaxTurns,
+      revision < MaxRevisions,
       not(verdictSealed),
       turn' = turn + 1,
+      revision' = revision + 1,
       unlockedClues' = if (accepted and not(unlockedClues.contains(clue)))
         unlockedClues.union(Set(clue)) else unlockedClues,
       puzzleSolved' = puzzleSolved,
@@ -52,7 +78,17 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      accuseSubmittedCulprit' = accuseSubmittedCulprit,
+      accuseValidCovered' = accuseValidCovered,
+      writerKind' = writerKind,
+      writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
     }
   }
 
@@ -60,8 +96,10 @@ module step_theater_v2 {
     nondet clue = oneOf(Set(1, 2, 3, 4))
     all {
       turn < MaxTurns,
+      revision < MaxRevisions,
       not(verdictSealed),
       turn' = turn + 1,
+      revision' = revision + 1,
       presentedClueId' = if (unlockedClues.contains(clue)) clue else 0,
       unlockedClues' = unlockedClues,
       puzzleSolved' = puzzleSolved,
@@ -70,7 +108,17 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      accuseSubmittedCulprit' = accuseSubmittedCulprit,
+      accuseValidCovered' = accuseValidCovered,
+      writerKind' = writerKind,
+      writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
     }
   }
 
@@ -80,8 +128,10 @@ module step_theater_v2 {
     val accepted = unlockedClues.contains(clue) and not(verifiedContradictions.contains(contradictionId))
     all {
       turn < MaxTurns,
+      revision < MaxRevisions,
       not(verdictSealed),
       turn' = turn + 1,
+      revision' = revision + 1,
       verifiedContradictions' = if (accepted)
         verifiedContradictions.union(Set(contradictionId)) else verifiedContradictions,
       unlockedClues' = unlockedClues,
@@ -91,7 +141,17 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      accuseSubmittedCulprit' = accuseSubmittedCulprit,
+      accuseValidCovered' = accuseValidCovered,
+      writerKind' = writerKind,
+      writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
     }
   }
 
@@ -102,8 +162,10 @@ module step_theater_v2 {
     val nextComposure = clamp(composure.get(suspectId) + delta, 0, 100)
     all {
       turn < MaxTurns,
+      revision < MaxRevisions,
       not(verdictSealed),
       turn' = turn + 1,
+      revision' = revision + 1,
       composure' = composure.put(suspectId, nextComposure),
       unlockedClues' = unlockedClues,
       puzzleSolved' = puzzleSolved,
@@ -112,7 +174,17 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
+      accuseSubmittedCulprit' = accuseSubmittedCulprit,
+      accuseValidCovered' = accuseValidCovered,
+      writerKind' = writerKind,
+      writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
     }
   }
 
@@ -120,7 +192,9 @@ module step_theater_v2 {
   action solvePuzzle = all {
     not(verdictSealed),
     not(puzzleSolved),
+    revision < MaxRevisions,
     turn' = turn,
+    revision' = revision + 1,
     puzzleSolved' = true,
     unlockedClues' = unlockedClues.union(Set(PuzzleRewardClue)),
     verifiedContradictions' = verifiedContradictions,
@@ -129,11 +203,21 @@ module step_theater_v2 {
     outcome' = outcome,
     verdictSealed' = verdictSealed,
     clientVisibleSecrets' = clientVisibleSecrets,
+    accuseSubmittedCulprit' = accuseSubmittedCulprit,
+    accuseValidCovered' = accuseValidCovered,
+    writerKind' = writerKind,
+    writerBaseRev' = writerBaseRev,
     staleWritesBlocked' = staleWritesBlocked,
+    prevTurn' = turn,
+    prevPuzzleSolved' = puzzleSolved,
+    prevVerdictSealed' = verdictSealed,
+    prevOutcome' = outcome,
+    prevRevision' = revision,
+    lastWasReplay' = false,
   }
 
   // Input-parameterized accusation matching production gradeAccusation:
-  // outcome is computed deterministically from (accusedCulprit, submittedClues ∩ unlockedClues).
+  // records concrete inputs so invAccuseExact verifies biconditional soundness.
   action accuse = {
     nondet accusedCulprit = oneOf(Set(true, false))
     nondet submittedClues = oneOf(Set(Set(), Set(1), Set(2), Set(3), Set(4), Set(1, 3)))
@@ -145,27 +229,39 @@ module step_theater_v2 {
       else "cold_case"
     all {
       not(verdictSealed),
+      revision < MaxRevisions,
       turn' = turn,
+      revision' = revision + 1,
       outcome' = computedOutcome,
       verdictSealed' = true,
+      accuseSubmittedCulprit' = accusedCulprit,
+      accuseValidCovered' = hasCovered,
       unlockedClues' = unlockedClues,
       puzzleSolved' = puzzleSolved,
       verifiedContradictions' = verifiedContradictions,
       composure' = composure,
       presentedClueId' = presentedClueId,
       clientVisibleSecrets' = Set("hiddenTruth"),
+      writerKind' = writerKind,
+      writerBaseRev' = writerBaseRev,
       staleWritesBlocked' = staleWritesBlocked,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
     }
   }
 
-  // Models an adversarial late/concurrent tab write arriving at saveSessionWithResult()
-  // and getting blocked by the monotonic storage CAS guard.
-  action concurrentStaleWriteCAS = {
-    nondet staleTurn = oneOf(Set(0, 1, 2, 3, 4))
-    nondet stalePuzzle = oneOf(Set(true, false))
-    val isStale = verdictSealed or (staleTurn < turn) or (puzzleSolved and not(stalePuzzle))
+  // Second concurrent tab snapshots revision before an async request.
+  action startConcurrentWriter = {
+    nondet kind = oneOf(Set("turn", "accuse_partial"))
     all {
-      isStale,
+      writerKind == "none",
+      not(verdictSealed),
+      writerKind' = kind,
+      writerBaseRev' = revision,
       turn' = turn,
       unlockedClues' = unlockedClues,
       puzzleSolved' = puzzleSolved,
@@ -175,12 +271,53 @@ module step_theater_v2 {
       outcome' = outcome,
       verdictSealed' = verdictSealed,
       clientVisibleSecrets' = clientVisibleSecrets,
-      staleWritesBlocked' = staleWritesBlocked + 1,
+      revision' = revision,
+      accuseSubmittedCulprit' = accuseSubmittedCulprit,
+      accuseValidCovered' = accuseValidCovered,
+      staleWritesBlocked' = staleWritesBlocked,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
+    }
+  }
+
+  // Second concurrent tab attempts serialized expectedRevision CAS commit.
+  action commitConcurrentWriterCAS = {
+    val conflicted =
+      writerBaseRev != revision or verdictSealed or revision >= MaxRevisions or
+      (writerKind == "turn" and turn >= MaxTurns)
+    all {
+      writerKind != "none",
+      writerKind' = "none",
+      writerBaseRev' = 0,
+      turn' = if (not(conflicted) and writerKind == "turn") turn + 1 else turn,
+      revision' = if (conflicted) revision else revision + 1,
+      outcome' = if (not(conflicted) and writerKind == "accuse_partial") "partial" else outcome,
+      verdictSealed' = if (not(conflicted) and writerKind == "accuse_partial") true else verdictSealed,
+      accuseSubmittedCulprit' = if (not(conflicted) and writerKind == "accuse_partial") true else accuseSubmittedCulprit,
+      accuseValidCovered' = if (not(conflicted) and writerKind == "accuse_partial") false else accuseValidCovered,
+      clientVisibleSecrets' = if (not(conflicted) and writerKind == "accuse_partial") Set("hiddenTruth") else clientVisibleSecrets,
+      staleWritesBlocked' = if (conflicted) staleWritesBlocked + 1 else staleWritesBlocked,
+      unlockedClues' = unlockedClues,
+      puzzleSolved' = puzzleSolved,
+      verifiedContradictions' = verifiedContradictions,
+      composure' = composure,
+      presentedClueId' = presentedClueId,
+      prevTurn' = turn,
+      prevPuzzleSolved' = puzzleSolved,
+      prevVerdictSealed' = verdictSealed,
+      prevOutcome' = outcome,
+      prevRevision' = revision,
+      lastWasReplay' = false,
     }
   }
 
   action replayCase = all {
     verdictSealed,
+    writerKind == "none",
     turn' = 0,
     unlockedClues' = Set(1),
     puzzleSolved' = false,
@@ -190,7 +327,18 @@ module step_theater_v2 {
     outcome' = "open",
     verdictSealed' = false,
     clientVisibleSecrets' = Set(),
+    revision' = 1,
+    accuseSubmittedCulprit' = false,
+    accuseValidCovered' = false,
+    writerKind' = "none",
+    writerBaseRev' = 0,
     staleWritesBlocked' = staleWritesBlocked,
+    prevTurn' = turn,
+    prevPuzzleSolved' = puzzleSolved,
+    prevVerdictSealed' = verdictSealed,
+    prevOutcome' = outcome,
+    prevRevision' = revision,
+    lastWasReplay' = true,
   }
 
   action step = any {
@@ -200,7 +348,8 @@ module step_theater_v2 {
     adversarialLlmComposure,
     solvePuzzle,
     accuse,
-    concurrentStaleWriteCAS,
+    startConcurrentWriter,
+    commitConcurrentWriterCAS,
     replayCase,
   }
 
@@ -213,8 +362,25 @@ module step_theater_v2 {
   val invTurnBounds = turn >= 0 and turn <= MaxTurns
   val invSecretIsolation = not(verdictSealed) implies clientVisibleSecrets.size() == 0
   val invVerdictTerminal = verdictSealed implies outcome != "open"
-  val invSolvedRequiresEvidence =
-    (outcome == "solved") implies (unlockedClues.contains(1) or unlockedClues.contains(PuzzleRewardClue))
+
+  // Necessary-and-sufficient biconditional accusation soundness (closes R3-07).
+  val invAccuseExact =
+    verdictSealed implies and(
+      (outcome == "solved") == (accuseSubmittedCulprit and accuseValidCovered),
+      (outcome == "partial") ==
+        ((accuseSubmittedCulprit and not(accuseValidCovered)) or
+         (not(accuseSubmittedCulprit) and accuseValidCovered)),
+      (outcome == "cold_case") == (not(accuseSubmittedCulprit) and not(accuseValidCovered))
+    )
+
+  // Step-level monotonic preservation across concurrent writers (closes R3-06).
+  val invStepMonotonicity =
+    not(lastWasReplay) implies and(
+      prevVerdictSealed implies (verdictSealed and outcome == prevOutcome),
+      turn >= prevTurn,
+      prevPuzzleSolved implies puzzleSolved,
+      revision >= prevRevision
+    )
 
   val invAll = and(
     invPuzzleGate,
@@ -224,7 +390,8 @@ module step_theater_v2 {
     invTurnBounds,
     invSecretIsolation,
     invVerdictTerminal,
-    invSolvedRequiresEvidence
+    invAccuseExact,
+    invStepMonotonicity
   )
 
   // Expected-failure reachability witnesses: each becomes false only after

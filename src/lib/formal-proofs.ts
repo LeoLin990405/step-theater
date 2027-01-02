@@ -116,7 +116,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       id: "tla",
       name: "TLA+ TLC",
       verdict: "MODEL_CHECKED_EXHAUSTIVE",
-      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with input-parameterized accusation grading, concurrent stale-write CAS rejection, turn-neutral puzzle solving, post-verdict reveal, and deadlock checking enabled.`,
+      evidence: `${tlcDistinctStates.toLocaleString("en-US")} distinct states explored with two-writer expectedRevision CAS, action property PropMonotonicStorage, biconditional InvAccuseExact, turn-neutral puzzle solving, and deadlock checking enabled.`,
       status: statusOf(tlc),
     },
     {
@@ -124,7 +124,7 @@ export const FORMAL_PROOF_SUMMARY: FormalProofSummary = {
       name: "Quint",
       verdict: "FUZZED_ZERO_VIOLATIONS",
       evidence:
-        "500 randomized samples × 25 steps over the hardened adversarial state machine with input-parameterized accusation grading, concurrent stale-write CAS rejection, non-tautological secret isolation, and 5 reachability witnesses.",
+        "500 randomized samples × 25 steps over the two-writer expectedRevision CAS state machine with biconditional invAccuseExact, step-monotonic invStepMonotonicity, non-tautological secret isolation, and 5 reachability witnesses.",
       status: statusOf(quint),
     },
     {

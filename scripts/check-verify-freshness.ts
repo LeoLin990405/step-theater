@@ -18,8 +18,11 @@ export const TRACKED_VERIFY_FILES = [
   "verify/verify_verdict_z3.py",
   "verify/verify_verdict_z3_v1_witness.py",
   "verify/vf.json",
-  // Live TypeScript safety core locked to formal verification report freshness:
+  // Live TypeScript safety core & bridge locked to formal verification report freshness:
+  "scripts/vf-bridge.ts",
+  "src/lib/case-readiness.ts",
   "src/lib/case-timeline.ts",
+  "src/lib/composure-history.ts",
   "src/lib/continuity-guard.ts",
   "src/lib/schema.ts",
   "src/lib/sealed-token.ts",
