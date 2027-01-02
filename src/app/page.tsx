@@ -9,7 +9,7 @@ import { TheaterMarquee } from "../components/TheaterMarquee";
 import type { PublicCaseSummary, PublicCaseView } from "../lib/schema";
 import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
 import {
-  clearSession,
+  clearSessionLocked,
   createStoredSession,
   findResumableSession,
   getCaseCareerStamps,
@@ -37,6 +37,7 @@ export default function HomePage() {
   const [forgedSessions, setForgedSessions] = useState<StoredSession[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [manualShare, setManualShare] = useState<{ title: string; url: string } | null>(null);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
   const handleEngineChange = useCallback((next: EngineAvailability) => setEngineAvailability(next), []);
   const engineUnavailable = engineAvailability === "unavailable";
@@ -104,7 +105,7 @@ export default function HomePage() {
         }
       }
       const session = createStoredSession(payload.caseView);
-      if (!saveSession(session)) {
+      if (!saveSession(session, undefined, { mode: "create" })) {
         throw new Error("Browser storage is unavailable. Enable local storage to save your progress.");
       }
       routeToSession(session);
@@ -117,7 +118,7 @@ export default function HomePage() {
 
   function handleForged(payload: ForgePayload) {
     const session = createStoredSession(payload.caseView, payload.caseToken);
-    if (!saveSession(session)) {
+    if (!saveSession(session, undefined, { mode: "create" })) {
       setError("Browser storage is unavailable. Enable local storage to save your progress.");
       return;
     }
@@ -251,7 +252,30 @@ export default function HomePage() {
                 data-archive-error="true"
                 className="mt-4 border border-crimson-seal bg-crimson-seal/10 px-4 py-2.5 text-xs text-stage-chalk"
               >
-                {archiveError}
+                <p>{archiveError}</p>
+                {manualShare && (
+                  <div data-manual-share-url="true" className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={manualShare.url}
+                      aria-label={`Manual shareable link for ${manualShare.title}`}
+                      onFocus={(event) => event.currentTarget.select()}
+                      onClick={(event) => event.currentTarget.select()}
+                      className="min-w-[14rem] flex-1 border border-stage-line bg-stage-ink px-2.5 py-1.5 font-mono text-[11px] text-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualShare(null);
+                        setArchiveError(null);
+                      }}
+                      className="border border-stage-line px-2.5 py-1.5 text-[11px] text-muted-chalk hover:text-stage-chalk"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -285,16 +309,18 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={async () => {
+                          const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(item.caseToken!)}`;
                           try {
-                            const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(item.caseToken!)}`;
                             await navigator.clipboard.writeText(link);
                             setCopiedId(item.sessionId);
                             setArchiveError(null);
+                            setManualShare(null);
                           } catch {
                             setCopiedId(null);
                             setArchiveError(
-                              "Clipboard access is unavailable in this browser — open the session to share its URL manually.",
+                              "Clipboard access is unavailable — select and copy the shareable episode link below.",
                             );
+                            setManualShare({ title: item.caseView.title, url: link });
                           }
                         }}
                         className="border border-stage-line px-3 py-1.5 text-xs text-stage-chalk hover:border-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
@@ -304,14 +330,15 @@ export default function HomePage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!clearSession(item.sessionId)) {
+                      onClick={async () => {
+                        if (!(await clearSessionLocked(item.sessionId))) {
                           setArchiveError(
                             "Could not remove that commission from browser storage. Check storage permissions and try again.",
                           );
                           return;
                         }
                         setArchiveError(null);
+                        setManualShare(null);
                         refreshArchive();
                       }}
                       className="border border-stage-line px-2.5 py-1.5 text-xs text-muted-chalk hover:border-crimson-seal hover:text-crimson-seal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"

@@ -32,19 +32,22 @@ function escapeXml(value: string): string {
 }
 
 function wrapText(value: string, maxCharacters: number): string[] {
-  const words = value.split(/\s+/);
   const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length > maxCharacters && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = candidate;
+  for (const paragraph of value.replace(/\r\n/g, "\n").split("\n")) {
+    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (candidate.length > maxCharacters && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
     }
+    if (current) lines.push(current);
   }
-  if (current) lines.push(current);
   return lines;
 }
 

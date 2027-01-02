@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buildClimaxTimeline, formatJudgeSessionMarkdown } from "../lib/case-export";
 import type { DirectorTurnTelemetryEntry, TurnTelemetry } from "../lib/director-telemetry";
 import type { AccusationResult, PublicCaseView, SessionLedger } from "../lib/schema";
@@ -17,6 +17,7 @@ interface VerdictPlaybillProps {
   turnLog?: readonly DirectorTurnTelemetryEntry[];
   turnCount: number;
   saveWarning?: string | null;
+  replayError?: string | null;
   onRetrySave?: () => void;
   onReplay: () => void;
   onHome: () => void;
@@ -36,12 +37,23 @@ export function VerdictPlaybill({
   turnLog,
   turnCount,
   saveWarning,
+  replayError,
   onRetrySave,
   onReplay,
   onHome,
 }: VerdictPlaybillProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const firstActionRef = useRef<HTMLButtonElement>(null);
+  const prevSaveWarningRef = useRef<string | null | undefined>(saveWarning);
   useModalFocus(true, dialogRef, SEALED_MODAL_NOOP);
+
+  useEffect(() => {
+    if (prevSaveWarningRef.current && !saveWarning) {
+      // Retry save succeeded and removed the Retry save button: keep focus inside the dialog (R3-09).
+      (firstActionRef.current ?? dialogRef.current)?.focus();
+    }
+    prevSaveWarningRef.current = saveWarning;
+  }, [saveWarning]);
 
   const culprit = caseView.suspects.find((suspect) => suspect.id === verdict.culpritId);
   const contradictionTitle = (clueId: string) =>
@@ -227,6 +239,16 @@ export function VerdictPlaybill({
         </div>
 
         <div className="mt-9 border-t border-dossier-ink/25 pt-6">
+          {replayError && (
+            <p role="alert" className="mb-4 text-sm text-crimson-seal">
+              {replayError}
+            </p>
+          )}
+          {saveWarning && (
+            <p className="mb-4 text-xs text-dossier-ink/75">
+              Save your sealed verdict above before starting a replay so this outcome is not lost.
+            </p>
+          )}
           {exportMessage && (
             <p role="status" className="mb-4 text-sm text-dossier-ink/70">
               {exportMessage}
@@ -235,6 +257,7 @@ export function VerdictPlaybill({
           <div className="flex flex-wrap justify-end gap-3">
           {ledger && (
             <button
+              ref={firstActionRef}
               type="button"
               onClick={() => void exportJudgeDossier()}
               className="border border-dossier-ink/40 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
@@ -243,6 +266,7 @@ export function VerdictPlaybill({
             </button>
           )}
           <button
+            ref={ledger ? undefined : firstActionRef}
             type="button"
             onClick={() => void copyScorecard()}
             className="border border-dossier-ink/40 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dossier-ink"
@@ -266,7 +290,8 @@ export function VerdictPlaybill({
           <button
             type="button"
             onClick={onReplay}
-            className="bg-dossier-ink px-5 py-2 text-sm font-medium text-dossier-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
+            disabled={Boolean(saveWarning)}
+            className="bg-dossier-ink px-5 py-2 text-sm font-medium text-dossier-paper disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
           >
             Replay this case
           </button>

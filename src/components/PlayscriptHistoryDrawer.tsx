@@ -47,6 +47,7 @@ export function PlayscriptHistoryDrawer({
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [speaker, setSpeaker] = useState<string>("");
   const [query, setQuery] = useState("");
@@ -112,6 +113,7 @@ export function PlayscriptHistoryDrawer({
           <div data-history-controls="true" className="mt-4 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <input
+                ref={searchInputRef}
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -177,6 +179,7 @@ export function PlayscriptHistoryDrawer({
                 setFilter("all");
                 setSpeaker("");
                 setQuery("");
+                window.requestAnimationFrame(() => searchInputRef.current?.focus());
               }}
               className="mt-4 border border-dossier-ink/35 px-3 py-1.5 text-xs font-medium text-dossier-ink"
             >

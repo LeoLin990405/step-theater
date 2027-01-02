@@ -48,7 +48,16 @@ export type StoredSession = Omit<StoredSessionInferred, "ledger" | "revision"> &
 
 export type SaveSessionResult =
   | { ok: true; revision: number }
-  | { ok: false; reason: "unavailable" | "stale" | "quota" };
+  | {
+      ok: false;
+      reason: "unavailable" | "stale" | "conflict" | "deleted" | "quota";
+      current?: StoredSession;
+    };
+
+export interface SaveSessionOptions {
+  mode?: "upsert" | "create" | "update";
+  expectedRevision?: number;
+}
 
 function sanitizeHypothesisLinks(
   links: HypothesisLink[],
@@ -136,9 +145,29 @@ export function createReplaySession(caseView: PublicCaseView, caseToken?: string
   return createStoredSession(replayCaseView, caseToken);
 }
 
+function verdictsEqual(
+  left: SessionLedger["verdict"],
+  right: SessionLedger["verdict"],
+): boolean {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+  return (
+    left.outcome === right.outcome &&
+    left.score === right.score &&
+    left.accusedSuspectId === right.accusedSuspectId &&
+    left.culpritId === right.culpritId &&
+    left.explanation === right.explanation
+  );
+}
+
 export function isStaleSessionRegression(existing: StoredSession, incoming: StoredSession): boolean {
-  // Terminal verdicts are irreversible: a pre-verdict snapshot must never overwrite a sealed verdict.
-  if (existing.ledger.verdict && !incoming.ledger.verdict) return true;
+  // Terminal verdicts are irreversible and immutable: once sealed, no write may clear
+  // or replace the sealed verdict with a different outcome/accused/score.
+  if (existing.ledger.verdict) {
+    if (!incoming.ledger.verdict) return true;
+    if (!verdictsEqual(existing.ledger.verdict, incoming.ledger.verdict)) return true;
+    if (incoming.ledger.turn !== existing.ledger.turn) return true;
+  }
   // Turn counter is monotonically non-decreasing.
   if (incoming.ledger.turn < existing.ledger.turn) return true;
   // A solved mechanism can never revert to unsolved.
@@ -158,8 +187,8 @@ export function isStaleSessionRegression(existing: StoredSession, incoming: Stor
 
 /**
  * Reconciles an incoming storage snapshot (e.g. from another browser tab) against
- * the current mounted session. Returns the incoming session only if it advances
- * or safely updates state without regressing verdict, turn, puzzle, or evidence.
+ * the current mounted session. Revision is strictly authoritative: a lower revision
+ * can NEVER override a higher revision regardless of updatedAt clock skew.
  */
 export function reconcileStoredSession(
   current: StoredSession,
@@ -168,6 +197,15 @@ export function reconcileStoredSession(
   if (current.sessionId !== incoming.sessionId) return null;
   if (isStaleSessionRegression(current, incoming)) return null;
 
+  const currentRev = current.revision ?? 0;
+  const incomingRev = incoming.revision ?? 0;
+  if (incomingRev < currentRev) return null;
+
+  if (incomingRev > currentRev) {
+    return incoming;
+  }
+
+  // Same revision: only accept if authoritative progress strictly advanced.
   const progressAdvanced =
     (!current.ledger.verdict && Boolean(incoming.ledger.verdict)) ||
     incoming.ledger.turn > current.ledger.turn ||
@@ -175,25 +213,58 @@ export function reconcileStoredSession(
     incoming.ledger.unlockedClueIds.length > current.ledger.unlockedClueIds.length ||
     incoming.ledger.verifiedContradictionIds.length >
       current.ledger.verifiedContradictionIds.length;
+  return progressAdvanced ? incoming : null;
+}
 
-  const currentRev = current.revision ?? 0;
-  const incomingRev = incoming.revision ?? 0;
-  if (progressAdvanced || incomingRev > currentRev || incoming.updatedAt > current.updatedAt) {
-    return incoming;
+/**
+ * Serializes cross-tab mutations on the same sessionId using the Web Locks API
+ * when available, falling back to immediate execution in non-browser environments.
+ */
+export async function withSessionLock<T>(
+  sessionId: string,
+  task: () => Promise<T> | T,
+): Promise<T> {
+  const lockManager =
+    typeof navigator !== "undefined" &&
+    "locks" in navigator &&
+    typeof navigator.locks?.request === "function"
+      ? navigator.locks
+      : undefined;
+  if (!lockManager) {
+    return await task();
   }
-  return null;
+  return await lockManager.request(`step-theater:session:${sessionId}`, async () => await task());
 }
 
 export function saveSessionWithResult(
   session: StoredSession,
   storage?: SessionStorage,
+  options: SaveSessionOptions = {},
 ): SaveSessionResult {
   const target = resolveStorage(storage);
   if (!target) return { ok: false, reason: "unavailable" };
 
+  const mode = options.mode ?? "upsert";
   const existing = loadSession(session.sessionId, target);
-  if (existing && isStaleSessionRegression(existing, session)) {
-    return { ok: false, reason: "stale" };
+
+  if (mode === "create" && existing) {
+    return { ok: false, reason: "conflict", current: existing };
+  }
+  if (mode === "update" && !existing) {
+    return { ok: false, reason: "deleted" };
+  }
+
+  if (existing) {
+    const existingRevision = existing.revision ?? 0;
+    if (
+      options.expectedRevision !== undefined &&
+      existingRevision !== options.expectedRevision
+    ) {
+      return { ok: false, reason: "conflict", current: existing };
+    }
+    if (isStaleSessionRegression(existing, session)) {
+      return { ok: false, reason: "stale", current: existing };
+    }
   }
 
   const nextRevision = (existing?.revision ?? session.revision ?? 0) + 1;
@@ -219,8 +290,22 @@ export function saveSessionWithResult(
   }
 }
 
-export function saveSession(session: StoredSession, storage?: SessionStorage): boolean {
-  return saveSessionWithResult(session, storage).ok;
+export async function commitSessionUpdate(
+  session: StoredSession,
+  options: SaveSessionOptions = {},
+  storage?: SessionStorage,
+): Promise<SaveSessionResult> {
+  return await withSessionLock(session.sessionId, () =>
+    saveSessionWithResult(session, storage, options),
+  );
+}
+
+export function saveSession(
+  session: StoredSession,
+  storage?: SessionStorage,
+  options?: SaveSessionOptions,
+): boolean {
+  return saveSessionWithResult(session, storage, options).ok;
 }
 
 function safeRemoveItem(target: SessionStorage, key: string): boolean {
@@ -265,6 +350,13 @@ export function clearSession(sessionId: string, storage?: SessionStorage): boole
   const target = resolveStorage(storage);
   if (!target) return false;
   return safeRemoveItem(target, sessionKey(sessionId));
+}
+
+export async function clearSessionLocked(
+  sessionId: string,
+  storage?: SessionStorage,
+): Promise<boolean> {
+  return await withSessionLock(sessionId, () => clearSession(sessionId, storage));
 }
 
 export interface CaseCareerStamp {

@@ -22,13 +22,15 @@ import { getActProgression, type DramaticAct } from "../lib/act-progression";
 import { getLatestComposureDeltas } from "../lib/composure-history";
 import { createStageAudio, type StageAudio } from "../lib/stage-audio";
 import {
+  commitSessionUpdate,
   createReplaySession,
+  createStoredSession,
   loadSession,
   reconcileStoredSession,
-  saveSession,
   saveSessionWithResult,
   sessionKey,
   type HypothesisLink,
+  type SaveSessionResult,
   type StoredSession,
 } from "../lib/storage";
 import type { AccusationInput } from "../lib/stepfun-prompts";
@@ -150,7 +152,10 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [error, setError] = useState<string | null>(null);
   const [errorRetryable, setErrorRetryable] = useState(false);
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
+  const [replayError, setReplayError] = useState<string | null>(null);
+  const [sessionRemoved, setSessionRemoved] = useState(false);
   const [crossTabNotice, setCrossTabNotice] = useState<string | null>(null);
+  const [manualShareUrl, setManualShareUrl] = useState<string | null>(null);
   const [sfxEnabled, setSfxEnabled] = useState(false);
   const [accusationOpen, setAccusationOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -179,10 +184,15 @@ export function StageShell({ session }: { session: StoredSession }) {
   const telemetryRef = useRef(telemetry);
   const turnLogRef = useRef(turnLog);
   const revisionRef = useRef(session.revision ?? 0);
+  const localHypothesisCommitsRef = useRef(0);
   const updatedAtRef = useRef(session.updatedAt);
   const mountedRef = useRef(true);
   const activeAbortRef = useRef<AbortController | null>(null);
-  const pendingSnapshotRef = useRef<StoredSession | null>(null);
+  const pendingSnapshotRef = useRef<{
+    sessionId: string;
+    expectedRevision: number;
+    snapshot: StoredSession;
+  } | null>(null);
 
   caseViewRef.current = caseView;
   ledgerRef.current = ledger;
@@ -279,11 +289,15 @@ export function StageShell({ session }: { session: StoredSession }) {
     setAccusationOpen(false);
     setMobileLedgerOpen(false);
     setLinkCopyMessage(null);
+    setManualShareUrl(null);
     setFlash(null);
     setError(null);
     setSaveWarning(null);
+    setReplayError(null);
+    setSessionRemoved(false);
     setCrossTabNotice(null);
     revisionRef.current = session.revision ?? 0;
+    localHypothesisCommitsRef.current = 0;
     updatedAtRef.current = session.updatedAt;
     pendingSnapshotRef.current = null;
     pendingMutationRef.current = false;
@@ -306,6 +320,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     operationSeqRef.current += 1;
     pendingMutationRef.current = false;
     pendingSnapshotRef.current = null;
+    localHypothesisCommitsRef.current = 0;
     caseViewRef.current = incoming.caseView;
     ledgerRef.current = incoming.ledger;
     hypothesisLinksRef.current = incoming.hypothesisLinks ?? [];
@@ -321,17 +336,36 @@ export function StageShell({ session }: { session: StoredSession }) {
     setMutating(false);
     setLoading(false);
     setSaveWarning(null);
+    setReplayError(null);
+    setSessionRemoved(false);
     if (incoming.ledger.verdict) {
-      setAccusationOpen(false);
-      setShortcutsOpen(false);
+      closeOverlays();
     }
     setCrossTabNotice(notice);
+  }
+
+  function handleExternalRemoval() {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+    operationSeqRef.current += 1;
+    pendingMutationRef.current = false;
+    pendingSnapshotRef.current = null;
+    setMutating(false);
+    setLoading(false);
+    setSessionRemoved(true);
+    setCrossTabNotice(null);
   }
 
   useEffect(() => {
     const key = sessionKey(session.sessionId);
     function handleStorage(event: StorageEvent) {
-      if (event.key !== key || !event.newValue) return;
+      if (event.key !== key) return;
+      if (event.newValue === null) {
+        if (loadSession(session.sessionId) === null) {
+          handleExternalRemoval();
+        }
+        return;
+      }
       const latest = loadSession(session.sessionId);
       if (!latest) return;
       const currentSnapshot: StoredSession = {
@@ -360,67 +394,82 @@ export function StageShell({ session }: { session: StoredSession }) {
     return () => window.removeEventListener("storage", handleStorage);
   }, [session.sessionId, session.caseToken]);
 
-  function persist(
-    nextLedger: SessionLedger,
-    nextCaseView = caseView,
-    nextHypothesisLinks = hypothesisLinksRef.current,
-    nextTelemetry = telemetry,
-    nextTurnLog = turnLog,
-  ): boolean {
-    const snapshot: StoredSession = {
-      version: 1,
-      sessionId: session.sessionId,
-      revision: revisionRef.current,
-      caseView: nextCaseView,
-      ...(session.caseToken ? { caseToken: session.caseToken } : {}),
-      ledger: nextLedger,
-      hypothesisLinks: nextHypothesisLinks,
-      directorTelemetry: nextTelemetry,
-      turnLog: nextTurnLog,
-      updatedAt: Date.now(),
-    };
-    const result = saveSessionWithResult(snapshot);
+  async function commitSnapshot(
+    snapshot: StoredSession,
+    expectedRevision: number,
+  ): Promise<SaveSessionResult> {
+    const result = await commitSessionUpdate(snapshot, {
+      mode: "update",
+      expectedRevision,
+    });
     if (result.ok) {
       revisionRef.current = result.revision;
       updatedAtRef.current = snapshot.updatedAt;
       pendingSnapshotRef.current = null;
-      setSaveWarning(null);
-      return true;
+      if (mountedRef.current) {
+        setSaveWarning(null);
+        setReplayError(null);
+      }
+      return result;
     }
-    if (result.reason === "stale") {
-      const latest = loadSession(session.sessionId);
-      if (latest) {
+    if (result.reason === "deleted") {
+      if (mountedRef.current) handleExternalRemoval();
+      return result;
+    }
+    if (result.reason === "conflict" || result.reason === "stale") {
+      const authoritative = result.current ?? loadSession(session.sessionId);
+      if (authoritative && mountedRef.current) {
         applyReconciledSession(
-          latest,
-          "Synced newer stage progress already saved in browser storage.",
+          authoritative,
+          authoritative.ledger.verdict
+            ? "Another tab sealed the verdict first. Synced the authoritative verdict."
+            : "Another tab updated this session first. Synced the latest stage state — your draft remains intact.",
         );
       }
-      return false;
+      return result;
     }
-    pendingSnapshotRef.current = snapshot;
-    setSaveWarning(
-      "Progress could not be saved to browser storage. Your current stage remains in memory — free storage space and retry saving.",
-    );
-    return false;
+    // Quota or storage unavailable: retain in-memory pending snapshot strictly scoped to this sessionId.
+    pendingSnapshotRef.current = {
+      sessionId: session.sessionId,
+      expectedRevision,
+      snapshot,
+    };
+    if (mountedRef.current) {
+      setSaveWarning(
+        "Progress could not be saved to browser storage. Your current stage remains in memory — free storage space and retry saving.",
+      );
+    }
+    return result;
   }
 
-  function retryPersist() {
-    const snapshot = pendingSnapshotRef.current;
-    if (!snapshot) return;
-    const result = saveSessionWithResult({ ...snapshot, updatedAt: Date.now() });
+  async function retryPersist() {
+    const pending = pendingSnapshotRef.current;
+    if (!pending || pending.sessionId !== session.sessionId) return;
+    const retrySnapshot: StoredSession = {
+      ...pending.snapshot,
+      updatedAt: Date.now(),
+    };
+    await commitSnapshot(retrySnapshot, pending.expectedRevision);
+  }
+
+  function saveRemovedSessionAsCopy() {
+    const copy = createStoredSession(caseViewRef.current, session.caseToken);
+    const copiedSession: StoredSession = {
+      ...copy,
+      ledger: {
+        ...ledgerRef.current,
+        sessionId: copy.sessionId,
+      },
+      hypothesisLinks: hypothesisLinksRef.current,
+      directorTelemetry: telemetryRef.current,
+      turnLog: turnLogRef.current,
+      updatedAt: Date.now(),
+    };
+    const result = saveSessionWithResult(copiedSession, undefined, { mode: "create" });
     if (result.ok) {
-      revisionRef.current = result.revision;
-      updatedAtRef.current = snapshot.updatedAt;
-      pendingSnapshotRef.current = null;
-      setSaveWarning(null);
-    } else if (result.reason === "stale") {
-      const latest = loadSession(session.sessionId);
-      if (latest) {
-        applyReconciledSession(
-          latest,
-          "Synced newer stage progress already saved in browser storage.",
-        );
-      }
+      router.push(`/play/${copiedSession.sessionId}`);
+    } else {
+      setError("Could not save a new copy to browser storage. Free storage space and try again.");
     }
   }
 
@@ -455,7 +504,14 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   async function submitAction() {
-    if (pendingMutationRef.current || loading || ledgerRef.current.verdict || turnLimitReached || engineUnavailable) {
+    if (
+      pendingMutationRef.current ||
+      loading ||
+      ledgerRef.current.verdict ||
+      turnLimitReached ||
+      engineUnavailable ||
+      sessionRemoved
+    ) {
       return;
     }
     const cleaned = action.trim();
@@ -466,6 +522,8 @@ export function StageShell({ session }: { session: StoredSession }) {
     }
 
     const requestSessionId = session.sessionId;
+    const baseRevision = revisionRef.current;
+    const hypothesisCommitsAtStart = localHypothesisCommitsRef.current;
     const seq = ++operationSeqRef.current;
     const controller = new AbortController();
     activeAbortRef.current = controller;
@@ -475,14 +533,14 @@ export function StageShell({ session }: { session: StoredSession }) {
     setLoading(true);
     setError(null);
     setErrorRetryable(false);
-    const previousClueCount = caseView.clues.length;
+    const previousClueCount = caseViewRef.current.clues.length;
     try {
       const response = await fetch("/api/director/turn", {
         method: "POST",
         headers: { "content-type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
-          caseId: caseView.id,
+          caseId: caseViewRef.current.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
           ledger: ledgerRef.current,
           action: cleaned,
@@ -502,7 +560,10 @@ export function StageShell({ session }: { session: StoredSession }) {
       ) {
         return;
       }
-      const nextCaseView = { ...caseView, clues: mergeClues(caseView.clues, data.clues) };
+      const nextCaseView = {
+        ...caseViewRef.current,
+        clues: mergeClues(caseViewRef.current.clues, data.clues),
+      };
       const telemetryEntry: TurnTelemetry = {
         turn: data.nextLedger.turn,
         engine: data.meta.engine,
@@ -512,14 +573,38 @@ export function StageShell({ session }: { session: StoredSession }) {
         violations: data.meta.violations,
         usage: data.meta.usage,
       };
-      const nextTelemetry = [...telemetry, telemetryEntry];
-      const nextTurnLog = [...turnLog, buildDirectorTurnLogEntry(telemetryEntry)];
+      const nextTelemetry = [...telemetryRef.current, telemetryEntry];
+      const nextTurnLog = [...turnLogRef.current, buildDirectorTurnLogEntry(telemetryEntry)];
+      const expectedRevision =
+        baseRevision + (localHypothesisCommitsRef.current - hypothesisCommitsAtStart);
+      const snapshot: StoredSession = {
+        version: 1,
+        sessionId: session.sessionId,
+        revision: expectedRevision,
+        caseView: nextCaseView,
+        ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+        ledger: data.nextLedger,
+        hypothesisLinks: hypothesisLinksRef.current,
+        directorTelemetry: nextTelemetry,
+        turnLog: nextTurnLog,
+        updatedAt: Date.now(),
+      };
+      const commit = await commitSnapshot(snapshot, expectedRevision);
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        (!commit.ok && commit.reason !== "quota" && commit.reason !== "unavailable")
+      ) {
+        return;
+      }
+      caseViewRef.current = nextCaseView;
       ledgerRef.current = data.nextLedger;
+      telemetryRef.current = nextTelemetry;
+      turnLogRef.current = nextTurnLog;
       setCaseView(nextCaseView);
       setLedger(data.nextLedger);
       setTelemetry(nextTelemetry);
       setTurnLog(nextTurnLog);
-      persist(data.nextLedger, nextCaseView, hypothesisLinksRef.current, nextTelemetry, nextTurnLog);
       if (data.beat.contradictionVerified) {
         showContradiction(data.beat.contradictionVerified);
       } else if (data.clues.length > previousClueCount) {
@@ -634,12 +719,33 @@ export function StageShell({ session }: { session: StoredSession }) {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, [currentBeat, ledger.verdict, sfxEnabled, hasOpenOverlay]);
 
-  function handleToggleLink(suspectId: string, clueId: string) {
+  async function handleToggleLink(suspectId: string, clueId: string) {
+    if (sessionRemoved) return;
+    const expectedRevision = revisionRef.current;
     const nextLinks = toggleHypothesisLink(hypothesisLinksRef.current, suspectId, clueId);
-    hypothesisLinksRef.current = nextLinks;
-    setHypothesisLinks(nextLinks);
-    persist(ledgerRef.current, caseView, nextLinks);
-    ensureAudio()?.playClueSlip();
+    const snapshot: StoredSession = {
+      version: 1,
+      sessionId: session.sessionId,
+      revision: expectedRevision,
+      caseView: caseViewRef.current,
+      ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+      ledger: ledgerRef.current,
+      hypothesisLinks: nextLinks,
+      directorTelemetry: telemetryRef.current,
+      turnLog: turnLogRef.current,
+      updatedAt: Date.now(),
+    };
+    const commit = await commitSnapshot(snapshot, expectedRevision);
+    if (commit.ok) {
+      localHypothesisCommitsRef.current += 1;
+      hypothesisLinksRef.current = nextLinks;
+      setHypothesisLinks(nextLinks);
+      ensureAudio()?.playClueSlip();
+    } else if (commit.reason === "quota" || commit.reason === "unavailable") {
+      hypothesisLinksRef.current = nextLinks;
+      setHypothesisLinks(nextLinks);
+      ensureAudio()?.playClueSlip();
+    }
   }
 
   function handleSelectClue(clueId: string) {
@@ -671,10 +777,12 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   async function solvePuzzle(attempt: string): Promise<{ solved: boolean; message: string }> {
-    if (pendingMutationRef.current || ledgerRef.current.verdict) {
+    if (pendingMutationRef.current || ledgerRef.current.verdict || sessionRemoved) {
       return { solved: false, message: "Wait for the current action to finish." };
     }
     const requestSessionId = session.sessionId;
+    const baseRevision = revisionRef.current;
+    const hypothesisCommitsAtStart = localHypothesisCommitsRef.current;
     const seq = ++operationSeqRef.current;
     const controller = new AbortController();
     activeAbortRef.current = controller;
@@ -686,7 +794,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         headers: { "content-type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
-          caseId: caseView.id,
+          caseId: caseViewRef.current.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
           ledger: ledgerRef.current,
           attempt,
@@ -715,13 +823,36 @@ export function StageShell({ session }: { session: StoredSession }) {
           unlockedClueIds,
         };
         const nextCaseView = {
-          ...caseView,
-          clues: data.unlockedClue ? mergeClues(caseView.clues, [data.unlockedClue]) : caseView.clues,
+          ...caseViewRef.current,
+          clues: data.unlockedClue
+            ? mergeClues(caseViewRef.current.clues, [data.unlockedClue])
+            : caseViewRef.current.clues,
         };
+        const expectedRevision =
+          baseRevision + (localHypothesisCommitsRef.current - hypothesisCommitsAtStart);
+        const snapshot: StoredSession = {
+          version: 1,
+          sessionId: session.sessionId,
+          revision: expectedRevision,
+          caseView: nextCaseView,
+          ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+          ledger: nextLedger,
+          hypothesisLinks: hypothesisLinksRef.current,
+          directorTelemetry: telemetryRef.current,
+          turnLog: turnLogRef.current,
+          updatedAt: Date.now(),
+        };
+        const commit = await commitSnapshot(snapshot, expectedRevision);
+        if (!commit.ok && commit.reason !== "quota" && commit.reason !== "unavailable") {
+          return {
+            solved: false,
+            message: "Another tab updated this session while solving. Synced latest state — retry if needed.",
+          };
+        }
+        caseViewRef.current = nextCaseView;
         ledgerRef.current = nextLedger;
         setLedger(nextLedger);
         setCaseView(nextCaseView);
-        persist(nextLedger, nextCaseView, hypothesisLinksRef.current);
         ensureAudio()?.playPuzzleUnlock();
       }
       return { solved: data.solved, message: data.message };
@@ -744,8 +875,12 @@ export function StageShell({ session }: { session: StoredSession }) {
   }
 
   async function submitAccusation(accusation: AccusationInput) {
-    if (pendingMutationRef.current || ledgerRef.current.verdict || engineUnavailable) return;
+    if (pendingMutationRef.current || ledgerRef.current.verdict || engineUnavailable || sessionRemoved) {
+      return;
+    }
     const requestSessionId = session.sessionId;
+    const baseRevision = revisionRef.current;
+    const hypothesisCommitsAtStart = localHypothesisCommitsRef.current;
     const seq = ++operationSeqRef.current;
     const controller = new AbortController();
     activeAbortRef.current = controller;
@@ -757,7 +892,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         headers: { "content-type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
-          caseId: caseView.id,
+          caseId: caseViewRef.current.id,
           ...(session.caseToken ? { caseToken: session.caseToken } : {}),
           ledger: ledgerRef.current,
           ...accusation,
@@ -774,11 +909,31 @@ export function StageShell({ session }: { session: StoredSession }) {
         return;
       }
       const nextLedger = { ...ledgerRef.current, verdict: data.verdict };
+      const expectedRevision =
+        baseRevision + (localHypothesisCommitsRef.current - hypothesisCommitsAtStart);
+      const snapshot: StoredSession = {
+        version: 1,
+        sessionId: session.sessionId,
+        revision: expectedRevision,
+        caseView: caseViewRef.current,
+        ...(session.caseToken ? { caseToken: session.caseToken } : {}),
+        ledger: nextLedger,
+        hypothesisLinks: hypothesisLinksRef.current,
+        directorTelemetry: telemetryRef.current,
+        turnLog: turnLogRef.current,
+        updatedAt: Date.now(),
+      };
+      const commit = await commitSnapshot(snapshot, expectedRevision);
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        (!commit.ok && commit.reason !== "quota" && commit.reason !== "unavailable")
+      ) {
+        return;
+      }
       ledgerRef.current = nextLedger;
       setLedger(nextLedger);
-      persist(nextLedger, caseView, hypothesisLinksRef.current);
-      setAccusationOpen(false);
-      setShortcutsOpen(false);
+      closeOverlays();
       ensureAudio()?.playVerdictCurtain(data.verdict.outcome === "solved");
     } catch (caught) {
       if (!mountedRef.current || controller.signal.aborted) {
@@ -800,12 +955,20 @@ export function StageShell({ session }: { session: StoredSession }) {
 
   function replay() {
     if (pendingMutationRef.current) return;
+    // Never overwrite or discard an unsaved pending snapshot (e.g. an unsaved verdict on quota failure).
+    if (pendingSnapshotRef.current && pendingSnapshotRef.current.sessionId === session.sessionId) {
+      setReplayError(
+        "Save your current session progress above before starting a fresh replay.",
+      );
+      return;
+    }
     const fresh = createReplaySession(caseView, session.caseToken);
-    if (saveSession(fresh)) {
+    const created = saveSessionWithResult(fresh, undefined, { mode: "create" });
+    if (created.ok) {
+      setReplayError(null);
       router.push(`/play/${fresh.sessionId}`);
     } else {
-      pendingSnapshotRef.current = fresh;
-      setSaveWarning(
+      setReplayError(
         "Could not save a fresh replay session to browser storage. Free storage space and try again.",
       );
     }
@@ -813,12 +976,14 @@ export function StageShell({ session }: { session: StoredSession }) {
 
   async function copyEpisodeLink() {
     if (!session.caseToken) return;
+    const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(session.caseToken)}`;
     try {
-      const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(session.caseToken)}`;
       await navigator.clipboard.writeText(link);
       setLinkCopyMessage("Episode link copied.");
+      setManualShareUrl(null);
     } catch {
-      setLinkCopyMessage("Clipboard access is unavailable in this browser.");
+      setLinkCopyMessage("Clipboard access is unavailable — copy the shareable link below.");
+      setManualShareUrl(link);
     }
   }
 
@@ -910,7 +1075,7 @@ export function StageShell({ session }: { session: StoredSession }) {
             <button
               type="button"
               onClick={() => setAccusationOpen(true)}
-              disabled={busy || Boolean(ledger.verdict) || engineUnavailable}
+              disabled={busy || Boolean(ledger.verdict) || engineUnavailable || sessionRemoved}
               className="border border-crimson-seal px-3 py-1.5 text-sm text-stage-chalk hover:bg-crimson-seal/15 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
             >
               Accuse
@@ -942,6 +1107,60 @@ export function StageShell({ session }: { session: StoredSession }) {
         </div>
       )}
 
+      {sessionRemoved && (
+        <div
+          role="alert"
+          data-session-removed="true"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-crimson-seal bg-crimson-seal/15 px-4 py-2.5 text-sm text-stage-chalk sm:px-6"
+        >
+          <span>
+            This session was removed from browser storage in another tab. Writes to the deleted ID are disabled.
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={saveRemovedSessionAsCopy}
+              className="border border-amber-spot bg-amber-spot px-3 py-1 text-xs font-medium text-stage-ink hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+            >
+              Save as new copy
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="border border-stage-line px-3 py-1 text-xs text-stage-chalk hover:border-amber-spot"
+            >
+              Return to playbill
+            </button>
+          </div>
+        </div>
+      )}
+
+      {manualShareUrl && (
+        <div
+          role="status"
+          data-manual-share-url="true"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-spot/40 bg-stage-surface px-4 py-2.5 text-xs text-stage-chalk sm:px-6"
+        >
+          <span className="font-mono text-amber-spot">Shareable episode link:</span>
+          <input
+            type="text"
+            readOnly
+            value={manualShareUrl}
+            aria-label="Manual shareable episode link"
+            onFocus={(event) => event.currentTarget.select()}
+            onClick={(event) => event.currentTarget.select()}
+            className="min-w-[14rem] flex-1 border border-stage-line bg-stage-ink px-2.5 py-1 font-mono text-[11px] text-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+          />
+          <button
+            type="button"
+            onClick={() => setManualShareUrl(null)}
+            className="border border-stage-line px-2.5 py-1 text-[11px] text-muted-chalk hover:text-stage-chalk"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {saveWarning && (
         <div
           role="alert"
@@ -951,7 +1170,7 @@ export function StageShell({ session }: { session: StoredSession }) {
           <span>{saveWarning}</span>
           <button
             type="button"
-            onClick={retryPersist}
+            onClick={() => void retryPersist()}
             className="border border-amber-spot px-3 py-1 text-xs font-medium text-amber-spot hover:bg-amber-spot/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
           >
             Retry save
@@ -1053,7 +1272,7 @@ export function StageShell({ session }: { session: StoredSession }) {
 
           {puzzleVisible && (
             <div className="mt-5">
-              <InlinePuzzleCard puzzle={caseView.puzzle} disabled={busy} onSolve={solvePuzzle} />
+              <InlinePuzzleCard puzzle={caseView.puzzle} disabled={busy || sessionRemoved} onSolve={solvePuzzle} />
             </div>
           )}
 
@@ -1187,7 +1406,7 @@ export function StageShell({ session }: { session: StoredSession }) {
               </span>
               <button
                 type="submit"
-                disabled={busy || Boolean(ledger.verdict) || turnLimitReached || engineUnavailable}
+                disabled={busy || Boolean(ledger.verdict) || turnLimitReached || engineUnavailable || sessionRemoved}
                 className="bg-amber-spot px-5 py-2.5 text-sm font-medium text-stage-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
               >
                 {loading ? "Directing..." : "Act"}
@@ -1269,7 +1488,9 @@ export function StageShell({ session }: { session: StoredSession }) {
         caseView={caseView}
         ledger={ledger}
         hypothesisLinks={hypothesisLinks}
-        onToggleLink={handleToggleLink}
+        onToggleLink={(suspectId, clueId) => {
+          void handleToggleLink(suspectId, clueId);
+        }}
         onConfront={handleConfront}
         onClose={() => setBoardOpen(false)}
       />
@@ -1298,7 +1519,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         caseView={caseView}
         ledger={ledger}
         hypothesisLinks={hypothesisLinks}
-        disabled={busy || engineUnavailable}
+        disabled={busy || engineUnavailable || sessionRemoved}
         onClose={() => setAccusationOpen(false)}
         onSubmit={submitAccusation}
       />
@@ -1312,7 +1533,8 @@ export function StageShell({ session }: { session: StoredSession }) {
           turnLog={turnLog}
           turnCount={ledger.turn}
           saveWarning={saveWarning}
-          onRetrySave={retryPersist}
+          replayError={replayError}
+          onRetrySave={() => void retryPersist()}
           onReplay={replay}
           onHome={() => router.push("/")}
         />

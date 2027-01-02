@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { buildClueCrossReferences } from "../lib/evidence-xref";
 import type { PublicCaseView, SessionLedger } from "../lib/schema";
 import type { HypothesisLink } from "../lib/storage";
@@ -49,6 +49,30 @@ export function EvidenceLedger({
   unreadCount = 0,
 }: EvidenceLedgerProps) {
   const [tab, setTab] = useState<"clues" | "statements">("clues");
+  const tabIdPrefix = useId();
+  const cluesTabRef = useRef<HTMLButtonElement>(null);
+  const statementsTabRef = useRef<HTMLButtonElement>(null);
+  const cluesTabId = `${tabIdPrefix}-tab-clues`;
+  const statementsTabId = `${tabIdPrefix}-tab-statements`;
+  const cluesPanelId = `${tabIdPrefix}-panel-clues`;
+  const statementsPanelId = `${tabIdPrefix}-panel-statements`;
+
+  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = tab === "clues" ? "statements" : "clues";
+      setTab(next);
+      (next === "clues" ? cluesTabRef.current : statementsTabRef.current)?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setTab("clues");
+      cluesTabRef.current?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setTab("statements");
+      statementsTabRef.current?.focus();
+    }
+  }
 
   useEffect(() => {
     if (highlightClues) setTab("clues");
@@ -74,10 +98,15 @@ export function EvidenceLedger({
 
       <div className="grid grid-cols-2 border-b border-stage-line" role="tablist" aria-label="Ledger view">
         <button
+          ref={cluesTabRef}
+          id={cluesTabId}
           type="button"
           role="tab"
           aria-selected={tab === "clues"}
+          aria-controls={cluesPanelId}
+          tabIndex={tab === "clues" ? 0 : -1}
           onClick={() => setTab("clues")}
+          onKeyDown={handleTabKeyDown}
           data-clue-pick-cue={highlightClues || undefined}
           className={`border-b-2 px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-spot ${
             tab === "clues" ? "border-amber-spot text-stage-chalk" : "border-transparent text-muted-chalk"
@@ -86,10 +115,15 @@ export function EvidenceLedger({
           Clues ({caseView.clues.length})
         </button>
         <button
+          ref={statementsTabRef}
+          id={statementsTabId}
           type="button"
           role="tab"
           aria-selected={tab === "statements"}
+          aria-controls={statementsPanelId}
+          tabIndex={tab === "statements" ? 0 : -1}
           onClick={() => setTab("statements")}
+          onKeyDown={handleTabKeyDown}
           className={`border-b-2 px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-spot ${
             tab === "statements" ? "border-amber-spot text-stage-chalk" : "border-transparent text-muted-chalk"
           }`}
@@ -105,7 +139,13 @@ export function EvidenceLedger({
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-        <div hidden={tab !== "clues"} className="space-y-4">
+        <div
+          id={cluesPanelId}
+          role="tabpanel"
+          aria-labelledby={cluesTabId}
+          hidden={tab !== "clues"}
+          className="space-y-4"
+        >
           {caseView.clues.map((clue, index) => {
             const selected = selectedClueId === clue.id;
             const xref = crossRefs[clue.id];
@@ -197,7 +237,13 @@ export function EvidenceLedger({
             <p className="text-sm text-muted-chalk">No clues have been uncovered yet.</p>
           )}
         </div>
-        <div hidden={tab !== "statements"} className="space-y-4">
+        <div
+          id={statementsPanelId}
+          role="tabpanel"
+          aria-labelledby={statementsTabId}
+          hidden={tab !== "statements"}
+          className="space-y-4"
+        >
           {ledger.statements.map((statement, index) => (
             <div key={`${statement.turn}-${statement.suspectId}-${index}`} className="border-l border-stage-line pl-4">
               <div className="flex items-center justify-between gap-3 text-xs text-muted-chalk">

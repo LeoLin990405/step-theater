@@ -5,15 +5,35 @@ import { useEffect, type RefObject } from "react";
 const FOCUSABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
-  "input:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
   "select:not([disabled])",
   "textarea:not([disabled])",
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
+function isElementVisibleForFocus(element: HTMLElement): boolean {
+  if (element.hasAttribute("disabled") || element.getAttribute("aria-hidden") === "true") {
+    return false;
+  }
+  if (element.closest("[hidden], [inert], [aria-hidden='true']")) {
+    return false;
+  }
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    const style = window.getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden") {
+      return false;
+    }
+    if (element.offsetParent === null && style.position !== "fixed" && style.position !== "sticky") {
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+    }
+  }
+  return true;
+}
+
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => !element.hasAttribute("disabled") && element.getAttribute("aria-hidden") !== "true",
+    isElementVisibleForFocus,
   );
 }
 
@@ -37,6 +57,18 @@ export function useModalFocus(
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.isComposing || event.keyCode === 229) return;
+      const activeContainer = containerRef.current;
+      if (!activeContainer || !activeContainer.isConnected) return;
+
+      // Only the topmost mounted modal handles keyboard trapping / Escape.
+      const dialogs = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]'),
+      );
+      const topmost = dialogs.at(-1);
+      if (topmost && topmost !== activeContainer && !activeContainer.contains(topmost)) {
+        return;
+      }
+
       if (event.key === "Escape") {
         if (!disabled) {
           event.preventDefault();
@@ -46,8 +78,6 @@ export function useModalFocus(
         return;
       }
       if (event.key !== "Tab") return;
-      const activeContainer = containerRef.current;
-      if (!activeContainer) return;
       const focusable = getFocusableElements(activeContainer);
       if (focusable.length === 0) {
         event.preventDefault();
@@ -71,6 +101,11 @@ export function useModalFocus(
     window.addEventListener("keydown", handleKeyDown, true);
     return () => {
       window.removeEventListener("keydown", handleKeyDown, true);
+      // Do not steal focus back to background when another modal dialog (e.g. VerdictPlaybill) is active.
+      const remainingModal = document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-modal="true"]',
+      );
+      if (remainingModal) return;
       if (previousFocus && previousFocus.isConnected) {
         previousFocus.focus();
       }

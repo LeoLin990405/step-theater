@@ -22,6 +22,17 @@ function escapeMarkdownInline(value: string): string {
     .trim();
 }
 
+function escapeMarkdownMultiline(value: string): string {
+  const normalized = value.replace(/\r\n/g, "\n").trim();
+  if (!normalized.includes("\n")) {
+    return escapeMarkdownInline(normalized);
+  }
+  return normalized
+    .split("\n")
+    .map((line) => line.replace(/([\\`*_[\]<>#|])/g, "\\$1").replace(/^(\s*)([-+]|(\d+)\.)(\s)/, "$1\\$2$4"))
+    .join("  \n  ");
+}
+
 export function buildClimaxTimeline(
   caseView: PublicCaseView,
   ledger: SessionLedger,
@@ -166,16 +177,16 @@ export function formatJudgeSessionMarkdown(
       `### Turn ${String(entry.turn).padStart(2, "0")} — ${escapeMarkdownInline(entry.playerAction)}`,
     );
     lines.push(
-      `- **${escapeMarkdownInline(entry.beat.speakerName)}**: “${escapeMarkdownInline(entry.beat.dialogue)}”`,
+      `- **${escapeMarkdownInline(entry.beat.speakerName)}**: “${escapeMarkdownMultiline(entry.beat.dialogue)}”`,
     );
     if (entry.beat.interjection) {
       lines.push(
-        `- *${escapeMarkdownInline(entry.beat.interjection.speakerName)} interjects*: “${escapeMarkdownInline(entry.beat.interjection.line)}”`,
+        `- *${escapeMarkdownInline(entry.beat.interjection.speakerName)} interjects*: “${escapeMarkdownMultiline(entry.beat.interjection.line)}”`,
       );
     }
     if (entry.beat.contradictionVerified) {
       lines.push(
-        `- **Contradiction verified**: ${escapeMarkdownInline(entry.beat.contradictionVerified.explanation)}`,
+        `- **Contradiction verified**: ${escapeMarkdownMultiline(entry.beat.contradictionVerified.explanation)}`,
       );
     }
     lines.push("");
@@ -184,9 +195,9 @@ export function formatJudgeSessionMarkdown(
   if (ledger.verdict) {
     lines.push("## Sealed Verdict & Hidden Truth (Post-Verdict)", "");
     lines.push(`- **Outcome**: ${ledger.verdict.outcome.toUpperCase()} (${ledger.verdict.score}/100)`);
-    lines.push(`- **Explanation**: ${escapeMarkdownInline(ledger.verdict.explanation)}`);
-    lines.push(`- **Real motive**: ${escapeMarkdownInline(ledger.verdict.hiddenTruth.realMotive)}`);
-    lines.push(`- **Method**: ${escapeMarkdownInline(ledger.verdict.hiddenTruth.methodSummary)}`);
+    lines.push(`- **Explanation**: ${escapeMarkdownMultiline(ledger.verdict.explanation)}`);
+    lines.push(`- **Real motive**: ${escapeMarkdownMultiline(ledger.verdict.hiddenTruth.realMotive)}`);
+    lines.push(`- **Method**: ${escapeMarkdownMultiline(ledger.verdict.hiddenTruth.methodSummary)}`);
     lines.push("");
   } else {
     lines.push("## Verdict Status", "", "_Verdict not yet sealed. Server-only secrets remain omitted._", "");
