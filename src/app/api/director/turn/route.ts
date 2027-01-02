@@ -50,6 +50,7 @@ export async function POST(request: Request) {
         action: input.action,
         targetSuspectId: input.targetSuspectId,
         presentedClueId: input.presentedClueId,
+        ...(input.stance ? { stance: input.stance } : {}),
       });
       engine = "mock";
     } else {
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
           action: input.action,
           targetSuspectId: input.targetSuspectId,
           presentedClueId: input.presentedClueId,
+          ...(input.stance ? { stance: input.stance } : {}),
         }),
         temperature: 0.4,
         reasoningEffort: config.reasoningEffort ?? "low",

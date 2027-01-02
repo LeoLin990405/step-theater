@@ -195,9 +195,19 @@ export function clearSession(sessionId: string, storage?: SessionStorage): void 
   if (target) safeRemoveItem(target, sessionKey(sessionId));
 }
 
-export function findResumableSession(caseId: string, storage?: SessionStorage): StoredSession | null {
+export interface CaseCareerStamp {
+  caseId: string;
+  sessionId: string;
+  status: "solved" | "partial" | "cold_case" | "in_progress";
+  score?: number;
+  turn: number;
+  maxTurns: number;
+  updatedAt: number;
+}
+
+export function listSavedSessions(storage?: SessionStorage): StoredSession[] {
   const target = resolveStorage(storage);
-  if (!target) return null;
+  if (!target) return [];
 
   const keys: string[] = [];
   try {
@@ -207,16 +217,57 @@ export function findResumableSession(caseId: string, storage?: SessionStorage): 
       if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
     }
   } catch {
-    return null;
+    return [];
   }
 
   const sessions: StoredSession[] = [];
   for (const key of keys) {
     const session = loadSession(key.slice(STORAGE_PREFIX.length), target);
-    if (session?.caseView.id === caseId && !session.ledger.verdict) {
-      sessions.push(session);
-    }
+    if (session) sessions.push(session);
   }
   sessions.sort((left, right) => right.updatedAt - left.updatedAt);
-  return sessions[0] ?? null;
+  return sessions;
+}
+
+export function getCaseCareerStamps(storage?: SessionStorage): Record<string, CaseCareerStamp> {
+  const stamps: Record<string, CaseCareerStamp> = {};
+  const priority: Record<CaseCareerStamp["status"], number> = {
+    solved: 4,
+    partial: 3,
+    in_progress: 2,
+    cold_case: 1,
+  };
+
+  for (const session of listSavedSessions(storage)) {
+    const status: CaseCareerStamp["status"] = session.ledger.verdict
+      ? session.ledger.verdict.outcome
+      : "in_progress";
+    const candidate: CaseCareerStamp = {
+      caseId: session.caseView.id,
+      sessionId: session.sessionId,
+      status,
+      ...(session.ledger.verdict ? { score: session.ledger.verdict.score } : {}),
+      turn: session.ledger.turn,
+      maxTurns: session.caseView.maxTurns,
+      updatedAt: session.updatedAt,
+    };
+    const existing = stamps[candidate.caseId];
+    if (
+      !existing ||
+      priority[candidate.status] > priority[existing.status] ||
+      (priority[candidate.status] === priority[existing.status] &&
+        (candidate.score ?? -1) > (existing.score ?? -1))
+    ) {
+      stamps[candidate.caseId] = candidate;
+    }
+  }
+  return stamps;
+}
+
+export function findResumableSession(caseId: string, storage?: SessionStorage): StoredSession | null {
+  return (
+    listSavedSessions(storage).find(
+      (session) => session.caseView.id === caseId && !session.ledger.verdict,
+    ) ?? null
+  );
 }

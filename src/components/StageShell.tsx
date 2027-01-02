@@ -27,6 +27,7 @@ import {
   type StoredSession,
 } from "../lib/storage";
 import type { AccusationInput } from "../lib/stepfun-prompts";
+import type { InterrogationStance } from "../lib/api-schemas";
 import {
   getStagehandHint,
   isPuzzleAvailable,
@@ -97,6 +98,16 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tagName === "input" || tagName === "textarea" || tagName === "select" || target.isContentEditable;
 }
 
+const STANCE_OPTIONS: ReadonlyArray<{
+  value: InterrogationStance;
+  label: string;
+  hint: string;
+}> = [
+  { value: "measured", label: "Measured", hint: "Procedural neutral questioning" },
+  { value: "press", label: "Press", hint: "High-pressure cross-examination" },
+  { value: "empathetic", label: "Gentle", hint: "Lower tension to draw admissions" },
+];
+
 const SHORTCUT_LEGEND = [
   ["B", "Deduction board"],
   ["H", "Playscript history"],
@@ -121,6 +132,7 @@ export function StageShell({ session }: { session: StoredSession }) {
   const [caseView, setCaseView] = useState(session.caseView);
   const [ledger, setLedger] = useState(session.ledger);
   const [action, setAction] = useState("");
+  const [stance, setStance] = useState<InterrogationStance>("measured");
   const [targetSuspectId, setTargetSuspectId] = useState<string | undefined>();
   const [selectedClueId, setSelectedClueId] = useState<string | undefined>();
   const [cluePickCue, setCluePickCue] = useState(false);
@@ -225,6 +237,7 @@ export function StageShell({ session }: { session: StoredSession }) {
     setHypothesisLinks(session.hypothesisLinks ?? []);
     setSeenClueIds(session.ledger.unlockedClueIds);
     setAction("");
+    setStance("measured");
     setTargetSuspectId(undefined);
     setSelectedClueId(undefined);
     setCluePickCue(false);
@@ -356,6 +369,7 @@ export function StageShell({ session }: { session: StoredSession }) {
           action: cleaned,
           targetSuspectId,
           presentedClueId: selectedClueId,
+          stance,
         }),
       });
       if (!response.ok) throw await responseError(response);
@@ -914,6 +928,29 @@ export function StageShell({ session }: { session: StoredSession }) {
                   </option>
                 ))}
               </select>
+              <div
+                role="group"
+                aria-label="Interrogation stance"
+                data-stance-selector="true"
+                className="inline-flex border border-stage-line bg-stage-ink"
+              >
+                {STANCE_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={stance === option.value}
+                    title={option.hint}
+                    onClick={() => setStance(option.value)}
+                    className={`px-2.5 py-1.5 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                      stance === option.value
+                        ? "bg-amber-spot/15 text-amber-spot"
+                        : "text-muted-chalk hover:text-stage-chalk"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={openMobileLedger}

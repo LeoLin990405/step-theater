@@ -6,6 +6,9 @@ const optionalNullableId = idSchema
   .nullish()
   .transform((value) => value ?? undefined);
 
+export const InterrogationStanceSchema = z.enum(["measured", "press", "empathetic"]);
+export type InterrogationStance = z.infer<typeof InterrogationStanceSchema>;
+
 export const DirectorTurnRequestSchema = z.object({
   caseId: idSchema,
   caseToken: z.string().trim().min(1).max(20_000).optional(),
@@ -13,6 +16,7 @@ export const DirectorTurnRequestSchema = z.object({
   action: z.string().trim().min(1).max(500),
   targetSuspectId: optionalNullableId,
   presentedClueId: optionalNullableId,
+  stance: InterrogationStanceSchema.optional(),
 });
 
 export const PuzzleSolveRequestSchema = z.object({

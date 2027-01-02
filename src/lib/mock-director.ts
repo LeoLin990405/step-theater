@@ -39,19 +39,37 @@ export function runMockTurn(
     ledger.unlockedClueIds.find((clueId) => clueId !== input.presentedClueId) ??
     blueprint.clues.find((clue) => clue.startsUnlocked)?.id;
   const hasStatement = ledger.statements.some((statement) => statement.suspectId === suspect.id);
+  const stance = input.stance ?? "measured";
   const sharpComposureDrop = Boolean(contradiction) || (ledger.turn > 0 && ledger.turn % 3 === 0);
-  const composureDelta = sharpComposureDrop ? -25 : -5;
+  const composureDelta =
+    stance === "press"
+      ? sharpComposureDrop
+        ? -30
+        : -10
+      : stance === "empathetic"
+        ? sharpComposureDrop
+          ? -15
+          : 5
+        : sharpComposureDrop
+          ? -25
+          : -5;
   const interjectionSuspect = ledger.turn % 2 === 0 ? nextSuspect : finalSuspect;
   const interjectionLine = contradiction
     ? "That relay was silent a moment ago. Silence is not the same as proof."
     : "You are all speaking carefully now. That is usually when the room knows something.";
+  const stanceStageDirection =
+    stance === "press"
+      ? "The questioning sharpens; chairs scrape softly as eyes fix on the ledger."
+      : stance === "empathetic"
+        ? "Your tone lowers to a quiet confidence. The room exhales, just slightly."
+        : "A measured silence follows the question; everyone listens for what is not said.";
 
   return {
     mood: contradiction ? "revelation" : "tension",
     locationLabel: presentedClue?.location ?? "The crime scene",
     stageDirection: contradiction
       ? "The papers stop moving. Even the room seems to hold its breath."
-      : "A measured silence follows the question; everyone listens for what is not said.",
+      : stanceStageDirection,
     speakerId: suspect.id,
     speakerName: suspect.name,
     dialogue: contradiction

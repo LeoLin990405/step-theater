@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { buildPublicCaseTimeline } from "../lib/case-timeline";
 import type { PublicCaseView, SessionLedger } from "../lib/schema";
 import type { HypothesisLink } from "../lib/storage";
+import { useModalFocus } from "../lib/use-modal-focus";
 import { SuspectPortrait } from "./SuspectPortrait";
 
 export interface VerifiedContradictionLink {
@@ -269,7 +271,9 @@ export function DeductionBoard({
   onClose,
 }: DeductionBoardProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [boardTab, setBoardTab] = useState<"web" | "timeline">("web");
   const [selectedSuspectId, setSelectedSuspectId] = useState<string | undefined>();
   const [selectedLinkKey, setSelectedLinkKey] = useState<string | null>(
     hypothesisLinks[0] ? linkKey(hypothesisLinks[0]) : null,
@@ -277,6 +281,7 @@ export function DeductionBoard({
   const [notice, setNotice] = useState<string | null>(null);
 
   const verifiedLinks = getVerifiedContradictionLinks(caseView, ledger);
+  const timelineEvents = buildPublicCaseTimeline(caseView, ledger);
   const clues = caseView.clues.filter((clue) => ledger.unlockedClueIds.includes(clue.id));
   const selectedLink =
     hypothesisLinks.find((link) => linkKey(link) === selectedLinkKey) ?? null;
@@ -288,6 +293,7 @@ export function DeductionBoard({
 
   useEffect(() => {
     if (!open) return;
+    setBoardTab("web");
     setSelectedSuspectId(undefined);
     setSelectedLinkKey(hypothesisLinks[0] ? linkKey(hypothesisLinks[0]) : null);
     setNotice(null);
@@ -300,15 +306,7 @@ export function DeductionBoard({
     });
   }, [hypothesisLinks]);
 
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+  useModalFocus(open, dialogRef, onClose, { initialFocusRef: closeRef });
 
   if (!open) return null;
 
@@ -344,6 +342,8 @@ export function DeductionBoard({
       onClick={onClose}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -358,9 +358,32 @@ export function DeductionBoard({
               Deduction board
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-chalk">
-              Pin a suspect to a clue. Crimson threads are proven contradictions; amber threads are
-              your working hypotheses.
+              Pin a suspect to a clue or inspect the chronological clock to spot overlapping alibis.
             </p>
+            <div role="tablist" aria-label="Deduction board view" className="mt-3 inline-flex border border-stage-line bg-stage-ink">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={boardTab === "web"}
+                onClick={() => setBoardTab("web")}
+                className={`px-3 py-1.5 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                  boardTab === "web" ? "bg-amber-spot/15 text-amber-spot" : "text-muted-chalk hover:text-stage-chalk"
+                }`}
+              >
+                Red-string web
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={boardTab === "timeline"}
+                onClick={() => setBoardTab("timeline")}
+                className={`px-3 py-1.5 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                  boardTab === "timeline" ? "bg-amber-spot/15 text-amber-spot" : "text-muted-chalk hover:text-stage-chalk"
+                }`}
+              >
+                Case timeline ({timelineEvents.length})
+              </button>
+            </div>
           </div>
           <div className="flex items-center gap-4">
             <div className="hidden items-center gap-4 text-xs text-muted-chalk sm:flex">
@@ -382,6 +405,74 @@ export function DeductionBoard({
           </div>
         </header>
 
+        {boardTab === "timeline" ? (
+          <div data-case-timeline="true" className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-7">
+            <div className="mx-auto max-w-4xl">
+              <p className="font-mono text-xs text-muted-chalk">
+                Chronological clock derived strictly from unlocked public clues, alibis, and recorded statements.
+              </p>
+              {timelineEvents.length === 0 ? (
+                <p className="mt-4 border border-stage-line bg-stage-surface p-4 text-sm text-muted-chalk">
+                  No timestamped facts are in the public ledger yet. Question suspects to pin exact times.
+                </p>
+              ) : (
+                <ol className="mt-5 space-y-3 border-l border-stage-line pl-5">
+                  {timelineEvents.map((event) => (
+                    <li
+                      key={event.id}
+                      data-timeline-event={event.kind}
+                      className="relative border border-stage-line bg-stage-surface p-4"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -left-[25px] top-5 h-2.5 w-2.5 rounded-full ${
+                          event.overlapsSuspectIds.length > 0
+                            ? "bg-crimson-seal"
+                            : event.kind === "clue"
+                              ? "bg-amber-spot"
+                              : "bg-muted-chalk"
+                        }`}
+                      />
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="border border-stage-line bg-stage-ink px-2 py-0.5 font-mono text-xs text-amber-spot">
+                            {event.timeLabel}
+                          </span>
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-chalk">
+                            {event.kind}
+                          </span>
+                          <h3 className="font-serif text-lg text-stage-chalk">{event.title}</h3>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-sm leading-relaxed text-muted-chalk">{event.detail}</p>
+                      {event.clueId && event.overlapsSuspectIds.length > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-stage-line pt-3">
+                          <span className="font-mono text-[11px] text-crimson-seal">
+                            Alibi window overlap:
+                          </span>
+                          {event.overlapsSuspectIds.map((suspectId) => {
+                            const suspect = caseView.suspects.find((s) => s.id === suspectId);
+                            if (!suspect) return null;
+                            return (
+                              <button
+                                key={suspectId}
+                                type="button"
+                                onClick={() => onConfront(suspectId, event.clueId!)}
+                                className="border border-amber-spot bg-amber-spot/10 px-2.5 py-1 text-xs font-medium text-amber-spot hover:bg-amber-spot/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                              >
+                                Confront {suspect.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="min-h-0 flex-1 overflow-y-auto md:overflow-hidden">
           <MobileDeductionBoard
             caseView={caseView}
@@ -551,6 +642,7 @@ export function DeductionBoard({
             </div>
           </div>
         </div>
+        )}
 
         <footer className="border-t border-stage-line bg-stage-surface px-5 py-4 sm:px-7">
           {selectedLink && selectedSuspect && selectedClue ? (

@@ -9,6 +9,7 @@ export interface DirectorTurnInput {
   action: string;
   targetSuspectId?: string;
   presentedClueId?: string;
+  stance?: "measured" | "press" | "empathetic";
 }
 
 export interface AccusationInput {
@@ -25,6 +26,7 @@ ENSEMBLE_INTERJECTION: optionally let another suspect in the room interrupt with
 CHOICES_RULE: Every choice's suggestedClueId MUST be null OR an ID currently listed in UNLOCKED_CLUES. NEVER put an ID from INVESTIGATION_LOCKED_CLUES or PUZZLE_GATED_CLUE in choices[].suggestedClueId.
 UNLOCK_RULE: When the player's action inspects a location or presses a suspect tied to an ID in INVESTIGATION_LOCKED_CLUES, unlock 1 relevant clue ID in unlockedClueIds so the investigation progresses naturally (never re-unlock already unlocked clues; never unlock PUZZLE_GATED_CLUE while puzzleSolved is false).
 CONTRADICTION_RULE: Emit contradictionVerified ONLY when PLAYER_ACTION explicitly includes presentedClueId matching that contradiction's clueId (and targetSuspectId matching its suspectId), that clue is in UNLOCKED_CLUES, and that contradiction is in UNVERIFIED_CONTRADICTIONS. If PLAYER_ACTION omits presentedClueId, contradictionVerified MUST be null.
+STANCE_RULE: Respect PLAYER_ACTION.stance when provided — "press" applies sharper interrogation pressure (steeper composure drop, terser defensiveness), "empathetic" lowers tension (modest positive composure shift when not confronting a lie, inviting guarded admissions), and "measured" maintains procedural neutrality.
 Clamp composure deltas to [-35, +15]. Do not re-unlock clues already present in the ledger.
 The puzzle reward is gated: never include it in unlockedClueIds while puzzleSolved is false. Only the deterministic puzzle-solving endpoint may unlock it.
 Use the compact turn digest, clue-state sections, contradiction trigger table, and suspect voice guidelines below instead of inventing continuity.`;

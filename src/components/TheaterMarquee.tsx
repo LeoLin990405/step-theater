@@ -1,13 +1,40 @@
 "use client";
 
 import type { PublicCaseSummary } from "../lib/schema";
+import type { CaseCareerStamp } from "../lib/storage";
 import { PlaybillPoster } from "./PlaybillPoster";
 
 interface TheaterMarqueeProps {
   cases: readonly PublicCaseSummary[];
   loading: boolean;
   openingId?: string | null;
+  careerStamps?: Record<string, CaseCareerStamp>;
   onEnterCase: (summary: PublicCaseSummary) => void;
+}
+
+function formatCareerStamp(stamp: CaseCareerStamp): { label: string; tone: string } {
+  if (stamp.status === "solved") {
+    return {
+      label: `Solved · ${stamp.score ?? 100}/100`,
+      tone: "border-amber-spot bg-amber-spot/15 text-amber-spot",
+    };
+  }
+  if (stamp.status === "partial") {
+    return {
+      label: `Partial · ${stamp.score ?? 60}/100`,
+      tone: "border-stage-line bg-stage-ink text-stage-chalk",
+    };
+  }
+  if (stamp.status === "cold_case") {
+    return {
+      label: `Cold case · ${stamp.score ?? 0}/100`,
+      tone: "border-crimson-seal/60 bg-crimson-seal/10 text-crimson-seal",
+    };
+  }
+  return {
+    label: `In progress · Turn ${String(stamp.turn).padStart(2, "0")}/${stamp.maxTurns}`,
+    tone: "border-amber-spot/50 bg-stage-ink text-amber-spot",
+  };
 }
 
 const ENGINEERING_PROOF = [
@@ -23,6 +50,7 @@ export function TheaterMarquee({
   cases,
   loading,
   openingId,
+  careerStamps = {},
   onEnterCase,
 }: TheaterMarqueeProps) {
   return (
@@ -43,14 +71,27 @@ export function TheaterMarquee({
           className="grid gap-7 md:grid-cols-2 lg:grid-cols-3"
           data-marquee-grid="three-column"
         >
-          {cases.map((summary) => (
+          {cases.map((summary) => {
+            const stamp = careerStamps[summary.id];
+            const badge = stamp ? formatCareerStamp(stamp) : null;
+            return (
             <article key={summary.id} className="flex h-full flex-col border border-stage-line bg-stage-surface">
-              <PlaybillPoster
-                theme={summary.theme}
-                title={summary.title}
-                subtitle={summary.subtitle}
-                className="w-full shrink-0"
-              />
+              <div className="relative">
+                <PlaybillPoster
+                  theme={summary.theme}
+                  title={summary.title}
+                  subtitle={summary.subtitle}
+                  className="w-full shrink-0"
+                />
+                {badge && (
+                  <span
+                    data-career-stamp={stamp?.status}
+                    className={`absolute right-3 top-3 border px-2 py-0.5 font-mono text-[10px] tracking-wide ${badge.tone}`}
+                  >
+                    {badge.label}
+                  </span>
+                )}
+              </div>
               <div className="flex flex-1 flex-col border-t border-stage-line p-4 sm:p-5">
                 <h2 className="font-serif text-3xl leading-tight text-stage-chalk">{summary.title}</h2>
                 <p className="mt-2 text-sm text-muted-chalk">{summary.subtitle}</p>
@@ -63,11 +104,16 @@ export function TheaterMarquee({
                   disabled={openingId === summary.id}
                   className="mt-auto w-full bg-amber-spot px-5 py-3 font-medium text-stage-ink transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
                 >
-                  {openingId === summary.id ? "Raising the curtain..." : "Enter Stage"}
+                  {openingId === summary.id
+                    ? "Raising the curtain..."
+                    : stamp?.status === "in_progress"
+                      ? "Resume Stage"
+                      : "Enter Stage"}
                 </button>
               </div>
             </article>
-          ))}
+            );
+          })}
         </section>
       )}
 

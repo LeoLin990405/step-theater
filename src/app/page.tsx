@@ -8,7 +8,16 @@ import { JudgeGuideModal } from "../components/JudgeGuideModal";
 import { TheaterMarquee } from "../components/TheaterMarquee";
 import type { PublicCaseSummary, PublicCaseView } from "../lib/schema";
 import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
-import { createStoredSession, findResumableSession, saveSession } from "../lib/storage";
+import {
+  clearSession,
+  createStoredSession,
+  findResumableSession,
+  getCaseCareerStamps,
+  listSavedSessions,
+  saveSession,
+  type CaseCareerStamp,
+  type StoredSession,
+} from "../lib/storage";
 
 type CasesResponse = { cases: PublicCaseSummary[] };
 type ForgePayload = { caseView: PublicCaseView; caseToken: string };
@@ -21,9 +30,21 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [engineAvailability, setEngineAvailability] = useState<EngineAvailability>("checking");
+  const [careerStamps, setCareerStamps] = useState<Record<string, CaseCareerStamp>>({});
+  const [forgedSessions, setForgedSessions] = useState<StoredSession[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
   const handleEngineChange = useCallback((next: EngineAvailability) => setEngineAvailability(next), []);
   const engineUnavailable = engineAvailability === "unavailable";
+
+  const refreshArchive = useCallback(() => {
+    setCareerStamps(getCaseCareerStamps());
+    setForgedSessions(listSavedSessions().filter((session) => Boolean(session.caseToken)).slice(0, 6));
+  }, []);
+
+  useEffect(() => {
+    refreshArchive();
+  }, [refreshArchive]);
 
   useEffect(() => {
     let active = true;
@@ -147,6 +168,7 @@ export default function HomePage() {
           cases={cases}
           loading={loading}
           openingId={openingId}
+          careerStamps={careerStamps}
           onEnterCase={(summary) => {
             void enterCase(summary);
           }}
@@ -155,6 +177,84 @@ export default function HomePage() {
         <div className="mt-10">
           <EpisodeForgeBar onCreated={handleForged} disabled={engineUnavailable} />
         </div>
+
+        {forgedSessions.length > 0 && (
+          <section
+            aria-labelledby="commissions-heading"
+            data-forged-commissions="true"
+            className="mt-10 border border-stage-line bg-stage-surface p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <p className="font-mono text-[11px] text-amber-spot">Personal playbill archive</p>
+                <h2 id="commissions-heading" className="mt-1 font-serif text-2xl text-stage-chalk">
+                  Your forged commissions
+                </h2>
+              </div>
+              <p className="font-mono text-xs text-muted-chalk">
+                {forgedSessions.length} saved in this browser
+              </p>
+            </div>
+            <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {forgedSessions.map((item) => (
+                <article
+                  key={item.sessionId}
+                  className="flex flex-col border border-stage-line bg-stage-ink p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-serif text-lg leading-tight text-stage-chalk">
+                      {item.caseView.title}
+                    </h3>
+                    <span className="shrink-0 border border-stage-line px-2 py-0.5 font-mono text-[10px] text-amber-spot">
+                      {item.ledger.verdict
+                        ? `${item.ledger.verdict.outcome} · ${item.ledger.verdict.score}`
+                        : `Turn ${String(item.ledger.turn).padStart(2, "0")}/${item.caseView.maxTurns}`}
+                    </span>
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-chalk">
+                    {item.caseView.premise}
+                  </p>
+                  <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => routeToSession(item)}
+                      className="bg-amber-spot px-3 py-1.5 text-xs font-medium text-stage-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-chalk"
+                    >
+                      {item.ledger.verdict ? "Review verdict" : "Resume stage"}
+                    </button>
+                    {item.caseToken && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const link = `${window.location.origin}/play/shared#token=${encodeURIComponent(item.caseToken!)}`;
+                            await navigator.clipboard.writeText(link);
+                            setCopiedId(item.sessionId);
+                          } catch {
+                            setCopiedId(null);
+                          }
+                        }}
+                        className="border border-stage-line px-3 py-1.5 text-xs text-stage-chalk hover:border-amber-spot focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                      >
+                        {copiedId === item.sessionId ? "Link copied" : "Copy link"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearSession(item.sessionId);
+                        refreshArchive();
+                      }}
+                      className="border border-stage-line px-2.5 py-1.5 text-xs text-muted-chalk hover:border-crimson-seal hover:text-crimson-seal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-seal"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
       <JudgeGuideModal open={guideOpen} onClose={closeGuide} />
     </main>
