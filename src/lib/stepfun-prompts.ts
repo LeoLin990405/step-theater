@@ -243,18 +243,28 @@ Case:\n${JSON.stringify(blueprint)}`,
   ];
 }
 
-export function buildForgeMessages(premise: string): ChatMessage[] {
+export interface ForgePromptOptions {
+  maxTurns?: 10 | 15 | 20;
+  preferredPuzzleKind?: "auto" | "code_lock" | "switch_board" | "redacted_doc";
+}
+
+export function buildForgeMessages(premise: string, options: ForgePromptOptions = {}): ChatMessage[] {
+  const targetTurns = options.maxTurns ?? 15;
+  const puzzleDirective =
+    options.preferredPuzzleKind && options.preferredPuzzleKind !== "auto"
+      ? `You MUST use puzzle.kind = "${options.preferredPuzzleKind}".`
+      : "Choose exactly one puzzle kind that best fits the premise:";
   return [
     {
       role: "system",
       content: `Compile a playable structured-state noir mystery from one premise. Return only raw JSON matching the requested schema.
-Requirements: exactly 3 distinct suspects, 5 to 7 clues, at least 2 clues with startsUnlocked true, exactly 2 key contradictions, one inline puzzle whose solution is derivable from an unlocked clue, and a culprit that exists in suspects.
+Requirements: exactly 3 distinct suspects, 5 to 7 clues, at least 2 clues with startsUnlocked true, exactly 2 key contradictions, maxTurns set to ${targetTurns}, one inline puzzle whose solution is derivable from an unlocked clue, and a culprit that exists in suspects.
 Set the top-level theme field exactly to "theme": "custom_noir" for every forged episode, regardless of the premise setting. Never emit maritime_noir, gallery_noir, or train_noir for a forged case.
 Every suspectId, clueId, hintClueId, unlocksClueId, and contradiction ID must be internally consistent. The puzzle reward must be locked initially.
 hintClueId MUST reference a clue with startsUnlocked: true; unlocksClueId MUST reference a clue with startsUnlocked: false; if puzzle.kind is code_lock or switch_board set redactedLines to null; if puzzle.kind is redacted_doc provide 3 to 5 redactedLines.
 Give the three suspects distinct voices, vocabularies, alibis, and reasons to evade.
 
-Choose exactly one puzzle kind that best fits the premise:
+${puzzleDirective}
 - code_lock: solution MUST be EXACTLY 4 numeric digits (0-9, e.g. "0214", NO letters) explicitly derivable from hintClueId; set redactedLines to null; write a prompt that tells the player which clue to read.
 - switch_board: solution MUST be EXACTLY 3 binary digits (0 or 1, e.g. "101"); set redactedLines to null; describe the 3 ordered circuits and states in the prompt so the player can derive the 3-bit sequence from hintClueId.
 - redacted_doc: solution MUST be EXACTLY 4 uppercase alphanumeric characters (A-Z or 0-9, e.g. "0417" or "C409"); include 3 to 5 redactedLines with id, text, and hiddenStamp; the solution must be assembled from those hidden stamps and hintClueId, while the prompt explains the reveal mechanic without printing the solution.
@@ -263,7 +273,13 @@ Write rich atmospheric English prose. Do not use markdown fences.`,
     },
     {
       role: "user",
-      content: JSON.stringify({ premise }),
+      content: JSON.stringify({
+        premise,
+        ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
+        ...(options.preferredPuzzleKind && options.preferredPuzzleKind !== "auto"
+          ? { preferredPuzzleKind: options.preferredPuzzleKind }
+          : {}),
+      }),
     },
   ];
 }

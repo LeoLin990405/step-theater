@@ -1093,6 +1093,8 @@ export function StageShell({ session }: { session: StoredSession }) {
         turnLog={turnLog}
         currentBeat={currentBeat}
         verdict={ledger.verdict}
+        caseView={caseView}
+        ledger={ledger}
         runtime={runtime}
         onClose={() => setInspectorOpen(false)}
       />
@@ -1109,6 +1111,7 @@ export function StageShell({ session }: { session: StoredSession }) {
         <VerdictPlaybill
           verdict={ledger.verdict}
           caseView={caseView}
+          ledger={ledger}
           turnCount={ledger.turn}
           onReplay={replay}
           onHome={() => router.push("/")}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import type { SessionLedger } from "../lib/schema";
+import { useModalFocus } from "../lib/use-modal-focus";
 
 interface PlayscriptHistoryDrawerProps {
   open: boolean;
@@ -17,17 +18,10 @@ export function PlayscriptHistoryDrawer({
   onClose,
 }: PlayscriptHistoryDrawerProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+  useModalFocus(open, dialogRef, onClose, { initialFocusRef: closeRef });
 
   if (!open) return null;
 
@@ -38,6 +32,8 @@ export function PlayscriptHistoryDrawer({
       onClick={onClose}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

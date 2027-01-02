@@ -29,8 +29,13 @@ export async function POST(request: Request) {
       "latencyMs" | "attempts" | "retriedAfterTimeout" | "repaired" | "usage"
     > | undefined;
 
+    const forgeOptions = {
+      ...(input.maxTurns ? { maxTurns: input.maxTurns } : {}),
+      ...(input.preferredPuzzleKind ? { preferredPuzzleKind: input.preferredPuzzleKind } : {}),
+    };
+
     if (config.allowMock) {
-      blueprint = runMockForge(input.premise);
+      blueprint = runMockForge(input.premise, forgeOptions);
     } else {
       if (!config.apiKey) {
         throw new ApiError("UPSTREAM_UNAVAILABLE", "STEPFUN_API_KEY is not configured", 503, true);
@@ -39,12 +44,15 @@ export async function POST(request: Request) {
         schema: ForgedCaseBlueprintSchema,
         jsonSchemaName: "case_blueprint",
         jsonSchema: CASE_BLUEPRINT_JSON_SCHEMA,
-        messages: buildForgeMessages(input.premise),
+        messages: buildForgeMessages(input.premise, forgeOptions),
         temperature: 0.7,
         reasoningEffort: config.reasoningEffort ?? "low",
         config,
       });
       blueprint = result.data;
+      if (input.maxTurns) {
+        blueprint = { ...blueprint, maxTurns: input.maxTurns };
+      }
       meta = {
         latencyMs: result.latencyMs,
         attempts: result.attempts,

@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Activity, Fingerprint, X } from "lucide-react";
+import { Activity, Download, Fingerprint, X } from "lucide-react";
+import { formatJudgeSessionMarkdown } from "../lib/case-export";
 import {
   buildDirectorTurnLog,
   summarizeTelemetry,
   type DirectorTurnTelemetryEntry,
   type TurnTelemetry,
 } from "../lib/director-telemetry";
-import { StageBeatSchema, type SessionLedger, type StageBeat } from "../lib/schema";
+import { StageBeatSchema, type PublicCaseView, type SessionLedger, type StageBeat } from "../lib/schema";
 import { FORMAL_PROOF_SUMMARY } from "../lib/formal-proofs";
+import { useModalFocus } from "../lib/use-modal-focus";
 
 interface DirectorInspectorDrawerProps {
   open: boolean;
@@ -17,6 +19,8 @@ interface DirectorInspectorDrawerProps {
   turnLog?: readonly DirectorTurnTelemetryEntry[];
   currentBeat: StageBeat;
   verdict: SessionLedger["verdict"];
+  caseView?: PublicCaseView;
+  ledger?: SessionLedger;
   onClose: () => void;
   runtime?: { engine: "mock" | "step5"; model: string };
 }
@@ -29,12 +33,16 @@ export function DirectorInspectorDrawer({
   turnLog,
   currentBeat,
   verdict,
+  caseView,
+  ledger,
   onClose,
   runtime,
 }: DirectorInspectorDrawerProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [requestedTab, setRequestedTab] = useState<InspectorTab>("beat");
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
   const summary = summarizeTelemetry(telemetry);
   const effectiveTurnLog = [...(turnLog ?? buildDirectorTurnLog(telemetry))].sort(
     (left, right) => left.turn - right.turn,
@@ -46,16 +54,35 @@ export function DirectorInspectorDrawer({
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
     setRequestedTab("beat");
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+    setExportStatus(null);
+  }, [open]);
+
+  useModalFocus(open, dialogRef, onClose, { initialFocusRef: closeRef });
 
   if (!open) return null;
+
+  async function exportJudgeDossier() {
+    if (!caseView || !ledger) return;
+    const markdown = formatJudgeSessionMarkdown(caseView, ledger, telemetry, effectiveTurnLog);
+    try {
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `step-theater-${caseView.id}-turn-${String(ledger.turn).padStart(2, "0")}.md`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setExportStatus("Judge dossier (.md) downloaded.");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(markdown);
+        setExportStatus("Judge dossier copied to clipboard.");
+      } catch {
+        setExportStatus("Export unavailable in this browser.");
+      }
+    }
+  }
 
   const engineLabel =
     engine === "step5" ? "Live · Step 5" : engine === "mock" ? "Offline Demo" : "Awaiting first turn";
@@ -67,6 +94,8 @@ export function DirectorInspectorDrawer({
       onClick={onClose}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -85,16 +114,33 @@ export function DirectorInspectorDrawer({
                 Structured-output telemetry from the current session.
               </p>
             </div>
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={onClose}
-              aria-label="Close Director Inspector"
-              className="border border-stage-line p-2 text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-2">
+              {caseView && ledger && (
+                <button
+                  type="button"
+                  onClick={() => void exportJudgeDossier()}
+                  className="inline-flex items-center gap-1.5 border border-amber-spot/60 px-3 py-2 text-xs font-medium text-amber-spot hover:bg-amber-spot/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+                >
+                  <Download size={14} aria-hidden="true" />
+                  Export .md
+                </button>
+              )}
+              <button
+                ref={closeRef}
+                type="button"
+                onClick={onClose}
+                aria-label="Close Director Inspector"
+                className="border border-stage-line p-2 text-muted-chalk hover:text-stage-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
           </div>
+          {exportStatus && (
+            <p role="status" className="mt-2 font-mono text-[11px] text-amber-spot">
+              {exportStatus}
+            </p>
+          )}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">

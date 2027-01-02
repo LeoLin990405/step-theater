@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import type { AccusationResult, PublicCaseView } from "../lib/schema";
+import { buildClimaxTimeline } from "../lib/case-export";
+import type { AccusationResult, PublicCaseView, SessionLedger } from "../lib/schema";
 import { formatVerdictScorecard, renderVerdictPlaybillSvg } from "../lib/verdict-scorecard";
 
 interface VerdictPlaybillProps {
   verdict: AccusationResult;
   caseView: PublicCaseView;
+  ledger?: SessionLedger;
   turnCount: number;
   onReplay: () => void;
   onHome: () => void;
@@ -18,10 +20,18 @@ const OUTCOME_LABELS: Record<AccusationResult["outcome"], string> = {
   cold_case: "Cold case",
 };
 
-export function VerdictPlaybill({ verdict, caseView, turnCount, onReplay, onHome }: VerdictPlaybillProps) {
+export function VerdictPlaybill({
+  verdict,
+  caseView,
+  ledger,
+  turnCount,
+  onReplay,
+  onHome,
+}: VerdictPlaybillProps) {
   const culprit = caseView.suspects.find((suspect) => suspect.id === verdict.culpritId);
   const contradictionTitle = (clueId: string) =>
     caseView.clues.find((clue) => clue.id === clueId)?.title ?? "Undiscovered clue";
+  const climaxMilestones = ledger ? buildClimaxTimeline(caseView, ledger) : [];
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   async function copyScorecard() {
@@ -85,6 +95,23 @@ export function VerdictPlaybill({ verdict, caseView, turnCount, onReplay, onHome
             <p className="mt-2 leading-relaxed text-dossier-ink/75">{verdict.hiddenTruth.methodSummary}</p>
           </div>
         </div>
+
+        {climaxMilestones.length > 0 && (
+          <div data-climax-recap="true" className="mt-8 border-t border-dossier-ink/25 pt-6">
+            <h3 className="font-serif text-2xl">Investigation arc</h3>
+            <ol className="mt-4 space-y-2.5 border-l border-dossier-ink/30 pl-4">
+              {climaxMilestones.map((milestone) => (
+                <li key={milestone.id} className="text-sm">
+                  <span className="font-mono text-[11px] text-dossier-ink/60">
+                    Turn {String(milestone.turn).padStart(2, "0")}
+                  </span>
+                  <span className="mx-2 font-semibold text-dossier-ink">{milestone.label}</span>
+                  <span className="text-dossier-ink/75">{milestone.detail}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
 
         <div className="mt-8 border-t border-dossier-ink/25 pt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

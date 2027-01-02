@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { ForgePuzzlePreference, ForgeTurnBudget } from "../lib/api-schemas";
 import type { PublicCaseView } from "../lib/schema";
 import { StageCurtainLoader } from "./StageCurtainLoader";
 
@@ -8,7 +9,18 @@ const PREMISE_SPARKS = [
   { label: "Orbital Greenhouse", premise: "A missing astronaut aboard an orbital greenhouse." },
   { label: "Night Train", premise: "A stolen masterpiece on a night train through the Alps." },
   { label: "Museum Vault", premise: "A silent auction inside a museum vault during a blackout." },
+  { label: "1924 Harlem Vault", premise: "A missing jazz recording surfaces in a 1924 Harlem vault." },
+  { label: "Prague Chess", premise: "A poisoned espresso during a chess tiebreak in Prague." },
+  { label: "Arctic Airship", premise: "A missing compass needle exposes a mutiny aboard a 1922 Arctic airship." },
 ] as const;
+
+const TURN_BUDGETS: readonly ForgeTurnBudget[] = [10, 15, 20];
+const PUZZLE_PREFERENCES: ReadonlyArray<{ value: ForgePuzzlePreference; label: string }> = [
+  { value: "auto", label: "Auto" },
+  { value: "code_lock", label: "Code Lock" },
+  { value: "switch_board", label: "Switch Board" },
+  { value: "redacted_doc", label: "UV Redacted" },
+];
 
 interface ForgePayload {
   caseView: PublicCaseView;
@@ -23,6 +35,8 @@ export function EpisodeForgeBar({
   disabled?: boolean;
 }) {
   const [premise, setPremise] = useState("");
+  const [maxTurns, setMaxTurns] = useState<ForgeTurnBudget>(15);
+  const [preferredPuzzleKind, setPreferredPuzzleKind] = useState<ForgePuzzlePreference>("auto");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,7 +55,11 @@ export function EpisodeForgeBar({
       const response = await fetch("/api/forge", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ premise: cleaned }),
+        body: JSON.stringify({
+          premise: cleaned,
+          maxTurns,
+          preferredPuzzleKind,
+        }),
       });
       const payload = (await response.json()) as ForgePayload & { message?: string };
       if (!response.ok) {
@@ -114,7 +132,49 @@ export function EpisodeForgeBar({
             <StageCurtainLoader mode="forge" active />
           </div>
         )}
-        <div className="mt-5 flex justify-end">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-stage-line pt-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] text-muted-chalk">Length</span>
+              <div role="group" aria-label="Turn budget" className="inline-flex border border-stage-line bg-stage-ink">
+                {TURN_BUDGETS.map((budget) => (
+                  <button
+                    key={budget}
+                    type="button"
+                    aria-pressed={maxTurns === budget}
+                    onClick={() => setMaxTurns(budget)}
+                    className={`px-2.5 py-1 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                      maxTurns === budget
+                        ? "bg-amber-spot/15 text-amber-spot"
+                        : "text-muted-chalk hover:text-stage-chalk"
+                    }`}
+                  >
+                    {budget}t
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] text-muted-chalk">Mechanism</span>
+              <div role="group" aria-label="Puzzle mechanism" className="inline-flex border border-stage-line bg-stage-ink">
+                {PUZZLE_PREFERENCES.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={preferredPuzzleKind === option.value}
+                    onClick={() => setPreferredPuzzleKind(option.value)}
+                    className={`px-2.5 py-1 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-spot ${
+                      preferredPuzzleKind === option.value
+                        ? "bg-amber-spot/15 text-amber-spot"
+                        : "text-muted-chalk hover:text-stage-chalk"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
           <button
             type="submit"
             disabled={loading || disabled}

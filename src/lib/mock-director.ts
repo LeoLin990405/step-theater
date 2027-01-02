@@ -127,7 +127,50 @@ export function runMockAccusation(
   return gradeAccusation(blueprint, ledger, accusation);
 }
 
-export function runMockForge(premise: string): CaseBlueprint {
+export function runMockForge(
+  premise: string,
+  options: { maxTurns?: 10 | 15 | 20; preferredPuzzleKind?: "auto" | "code_lock" | "switch_board" | "redacted_doc" } = {},
+): CaseBlueprint {
+  const puzzleKind =
+    options.preferredPuzzleKind && options.preferredPuzzleKind !== "auto"
+      ? options.preferredPuzzleKind
+      : "code_lock";
+  const puzzle =
+    puzzleKind === "switch_board"
+      ? {
+          id: "custom_puzzle_breaker",
+          title: "Backstage Fuse Panel",
+          prompt: "Set Main ON, Vault OFF, and East Corridor ON according to the 19:47 isolation log.",
+          kind: "switch_board" as const,
+          solution: "101",
+          hintClueId: "custom_clue_timestamp",
+          unlocksClueId: "custom_clue_provenance",
+        }
+      : puzzleKind === "redacted_doc"
+        ? {
+            id: "custom_puzzle_manifest",
+            title: "UV Provenance Dossier",
+            prompt: "Toggle the UV lamp and enter the four-digit timestamp revealed across the redacted stamps.",
+            kind: "redacted_doc" as const,
+            solution: "1947",
+            hintClueId: "custom_clue_timestamp",
+            unlocksClueId: "custom_clue_provenance",
+            redactedLines: [
+              { id: "line_hour", text: "Vault telemetry cut · hour stamp", hiddenStamp: "HOUR 19" },
+              { id: "line_min", text: "Service relay trip · minute stamp", hiddenStamp: "MIN 47" },
+              { id: "line_bay", text: "Catalog corridor camera offline", hiddenStamp: "BAY 02" },
+            ],
+          }
+        : {
+            id: "custom_puzzle_relay",
+            title: "Service Relay Code",
+            prompt: "Enter the four-digit 24-hour timestamp that isolated the service circuit.",
+            kind: "code_lock" as const,
+            solution: "1947",
+            hintClueId: "custom_clue_timestamp",
+            unlocksClueId: "custom_clue_provenance",
+          };
+
   return CaseBlueprintSchema.parse({
     id: "custom-noir-commission",
     title: "The Custom Commission",
@@ -135,7 +178,7 @@ export function runMockForge(premise: string): CaseBlueprint {
     setting: `A private commission becomes a locked-room mystery. The premise: "${premise}"`,
     premise,
     theme: "custom_noir",
-    maxTurns: 15,
+    maxTurns: options.maxTurns ?? 15,
     openingScene: {
       mood: "velvet",
       locationLabel: "The private viewing room",
@@ -245,15 +288,7 @@ export function runMockForge(premise: string): CaseBlueprint {
         startsUnlocked: false,
       },
     ],
-    puzzle: {
-      id: "custom_puzzle_relay",
-      title: "Service Relay Code",
-      prompt: "Enter the four-digit 24-hour timestamp that isolated the service circuit.",
-      kind: "code_lock",
-      solution: "1947",
-      hintClueId: "custom_clue_timestamp",
-      unlocksClueId: "custom_clue_provenance",
-    },
+    puzzle,
     hiddenTruth: {
       culpritId: "suspect_curator",
       realMotive: "Mara moved the object to conceal an irregular provenance sale.",

@@ -16,6 +16,12 @@ export const TRACKED_VERIFY_FILES = [
   "verify/verify_scoring_sympy.py",
   "verify/verify_verdict_z3.py",
   "verify/vf.json",
+  // Live TypeScript safety core locked to formal verification report freshness:
+  "src/lib/continuity-guard.ts",
+  "src/lib/schema.ts",
+  "src/lib/sealed-token.ts",
+  "src/lib/secret-leak-guard.ts",
+  "src/lib/verdict.ts",
 ] as const;
 
 const FORBIDDEN_PATTERNS = [
@@ -36,7 +42,7 @@ export function computeVerifyManifest(rootDir = ROOT): string {
 export function scanForbiddenTokens(rootDir = ROOT): string[] {
   const hits: string[] = [];
   for (const relPath of TRACKED_VERIFY_FILES) {
-    if (relPath.endsWith(".md")) continue;
+    if (!relPath.startsWith("verify/") || relPath.endsWith(".md")) continue;
     const text = readFileSync(join(rootDir, relPath), "utf8");
     const lines = text.split("\n");
     for (const [index, line] of lines.entries()) {
